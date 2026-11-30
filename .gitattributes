@@ -21,3 +21,4 @@
 *.dmg binary
 *.exe binary
 *.zip binary
+*.glb binary
