@@ -6,3 +6,6 @@ pub const HOOK_EVENT: &str = "hook-event";
 
 /// 훅 설치가 끝났다. payload는 `HookInstallation`이다.
 pub const HOOK_INSTALLATION: &str = "hook-installation";
+
+/// 레벨이 바뀌었다. payload는 `LevelStatus`다.
+pub const LEVEL_CHANGED: &str = "level-changed";

@@ -8,3 +8,6 @@ export const HOOK_EVENT = 'hook-event';
 
 /** 훅 설치가 끝났다. payload는 HookInstallation이다. */
 export const HOOK_INSTALLATION = 'hook-installation';
+
+/** 레벨이 바뀌었다. payload는 LevelStatus다. */
+export const LEVEL_CHANGED = 'level-changed';

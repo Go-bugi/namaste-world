@@ -1,4 +1,5 @@
 use crate::hook::fs::ConfigFs;
+use crate::level::store::ProgressFs;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,24 @@ impl ConfigFs for NativeFs {
         let path = PathBuf::from(path);
         let contents = contents.to_owned();
         blocking(move || write_file(&path, &contents, mode)).await
+    }
+}
+
+impl ProgressFs for NativeFs {
+    async fn read(&self, path: &Path) -> io::Result<Option<String>> {
+        let path = path.to_path_buf();
+        blocking(move || read_file(&path)).await
+    }
+
+    async fn write(&self, path: &Path, contents: &str) -> io::Result<()> {
+        let path = path.to_path_buf();
+        let contents = contents.to_owned();
+        blocking(move || write_file(&path, &contents, 0o600)).await
+    }
+
+    async fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let (from, to) = (from.to_path_buf(), to.to_path_buf());
+        blocking(move || fs::rename(&from, &to)).await
     }
 }
 
