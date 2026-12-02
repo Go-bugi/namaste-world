@@ -80,6 +80,10 @@ pub struct HookEvent {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// 본문의 `agent_id`. Claude Code가 서브에이전트나 에이전트 팀의 팀원에서 온 이벤트에 붙인다.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
     /// 1MB 이하인 본문의 원래 입력 전체.
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]

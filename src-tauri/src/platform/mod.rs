@@ -65,7 +65,7 @@ pub fn plugins<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<
 #[cfg(not(target_os = "macos"))]
 pub fn on_run_event(_app: &tauri::AppHandle, _event: tauri::RunEvent) {}
 
-pub use fs::write_file;
+pub use fs::{write_file, NativeFs};
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub use unsupported::{
     app_dir, git_bash_available, hook_target, read_shell_env, AgentCli, AgentHost,
