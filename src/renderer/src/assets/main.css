@@ -34,64 +34,135 @@ body,
   height: 100%;
 }
 
-/* 말풍선 기준점. 매 프레임 머리 위 화면 좌표로 옮겨진다 */
-.typing-bubble-anchor {
+/* 머리 위 지점. 크기가 없고, 3D 쪽이 매 프레임 transform으로 옮긴다 */
+.speech-bubble-anchor {
   position: absolute;
   top: 0;
   left: 0;
+  width: 0;
+  height: 0;
   pointer-events: none;
+  will-change: transform;
 }
 
-/* 작업 중일 때 캐릭터 머리 위에 뜨는 말풍선. 꼬리 끝이 기준점에 오도록 왼쪽 위로 옮긴다 */
-.typing-bubble {
+/* 머리 위 말풍선. 꼬리 끝이 기준점에 오도록 위로 띄운다.
+   macOS 빌드 타깃이 Safari 13이라 flex gap과 inset은 쓰지 않는다 */
+.speech-bubble {
   position: absolute;
-  bottom: 6px;
+  bottom: 10px;
   left: 0;
   display: flex;
-  gap: 4px;
   align-items: center;
-  padding: 7px 10px;
-  border-radius: 12px;
-  background: #fffdf8;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  padding: 7px 13px 7px 12px;
+  border-radius: 16px;
+  white-space: nowrap;
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: #2b2f3a;
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 6px 18px rgba(20, 24, 40, 0.22),
+    0 1px 3px rgba(20, 24, 40, 0.18);
   transform: translateX(-50%);
   transform-origin: 50% 100%;
-  animation: typing-bubble-in 0.25s ease-out;
+  -webkit-animation: speech-bubble-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: speech-bubble-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.typing-bubble::after {
+/* 말꼬리. 회전한 사각형이라 그림자가 몸통과 이어진다 */
+.speech-bubble::after {
   content: '';
   position: absolute;
-  bottom: -5px;
+  bottom: -4px;
   left: 50%;
   width: 10px;
   height: 10px;
   margin-left: -5px;
-  background: #fffdf8;
+  border-radius: 0 0 3px 0;
+  background: inherit;
+  box-shadow: 3px 3px 5px rgba(20, 24, 40, 0.12);
   transform: rotate(45deg);
 }
 
-.typing-bubble span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #8a5a36;
-  animation: typing-dot 1.2s infinite ease-in-out;
+.speech-bubble--working {
+  color: #ffffff;
+  background: linear-gradient(135deg, #5b7cfa 0%, #7a5cf0 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.35) inset,
+    0 6px 18px rgba(91, 92, 240, 0.4),
+    0 1px 3px rgba(20, 24, 40, 0.2);
 }
 
-.typing-bubble span:nth-child(2) {
+/* 그라데이션은 꼬리에 inherit하면 어긋나므로 끝 색 하나로 칠한다 */
+.speech-bubble--working::after {
+  background: #6b6cf5;
+}
+
+.speech-bubble__dots {
+  display: flex;
+  align-items: center;
+  margin-right: 7px;
+}
+
+.speech-bubble__dots span {
+  width: 5px;
+  height: 5px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+  -webkit-animation: speech-bubble-dot 1.1s ease-in-out infinite;
+  animation: speech-bubble-dot 1.1s ease-in-out infinite;
+}
+
+.speech-bubble__dots span:last-child {
+  margin-right: 0;
+}
+
+.speech-bubble__dots span:nth-child(2) {
+  -webkit-animation-delay: 0.15s;
   animation-delay: 0.15s;
 }
 
-.typing-bubble span:nth-child(3) {
+.speech-bubble__dots span:nth-child(3) {
+  -webkit-animation-delay: 0.3s;
   animation-delay: 0.3s;
 }
 
-@keyframes typing-dot {
+/* 사용자 대답을 기다릴 때 문구 앞에서 통통 튀는 물음표 */
+.speech-bubble__question {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  color: #e07a2f;
+  -webkit-animation: speech-bubble-bounce 1s ease-in-out infinite;
+  animation: speech-bubble-bounce 1s ease-in-out infinite;
+}
+
+@keyframes speech-bubble-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes speech-bubble-dot {
   0%,
   60%,
   100% {
-    opacity: 0.35;
+    opacity: 0.4;
     transform: translateY(0);
   }
   30% {
@@ -100,36 +171,21 @@ body,
   }
 }
 
-@keyframes typing-bubble-in {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) scale(1);
-  }
-}
-
-/* 사용자 대답을 기다릴 때의 물음표 말풍선. 점 말풍선과 모양은 같고 물음표가 통통 튄다 */
-.question-bubble {
-  padding: 3px 11px 4px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1.2;
-  color: #e07a2f;
-  animation:
-    typing-bubble-in 0.25s ease-out,
-    question-bounce 1s 0.25s infinite ease-in-out;
-}
-
-@keyframes question-bounce {
+@keyframes speech-bubble-bounce {
   0%,
   100% {
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
   }
   50% {
-    transform: translateX(-50%) translateY(-3px);
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speech-bubble,
+  .speech-bubble__dots span,
+  .speech-bubble__question {
+    -webkit-animation: none;
+    animation: none;
   }
 }

@@ -269,21 +269,30 @@ type StatusBubbleProps = {
   readonly kind: 'working' | 'waiting';
 };
 
+/** 상태마다 말풍선에 보일 문구. */
+const BUBBLE_TEXT = {
+  working: '작업하는 중',
+  waiting: '대답을 기다리는 중',
+} as const;
+
 /** 머리 위에 뜨는 말풍선. Canvas 밖의 DOM이고, Buddy가 매 프레임 머리 위 화면 좌표로 anchor를 옮긴다. */
 function StatusBubble({ anchor, kind }: StatusBubbleProps): React.JSX.Element {
   return (
-    <div ref={anchor} className="typing-bubble-anchor">
-      {kind === 'working' ? (
-        <div className="typing-bubble" aria-label="작업 중">
-          <span />
-          <span />
-          <span />
-        </div>
-      ) : (
-        <div className="typing-bubble question-bubble" aria-label="대답을 기다리는 중">
-          ?
-        </div>
-      )}
+    <div ref={anchor} className="speech-bubble-anchor">
+      <div className={`speech-bubble speech-bubble--${kind}`}>
+        {kind === 'working' ? (
+          <span className="speech-bubble__dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        ) : (
+          <span className="speech-bubble__question" aria-hidden="true">
+            ?
+          </span>
+        )}
+        <span>{BUBBLE_TEXT[kind]}</span>
+      </div>
     </div>
   );
 }
