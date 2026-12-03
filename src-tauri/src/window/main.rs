@@ -90,7 +90,7 @@ fn target_rect(app: &tauri::AppHandle, from: Option<&WebviewWindow>) -> Option<R
 }
 
 /// 모든 모니터와 주 모니터 번호. 모니터 목록을 읽지 못하면 None이다.
-fn desktop(app: &tauri::AppHandle) -> Option<(Vec<Display>, Option<usize>)> {
+pub(super) fn desktop(app: &tauri::AppHandle) -> Option<(Vec<Display>, Option<usize>)> {
     let monitors = app.available_monitors().ok()?;
     let displays = monitors.iter().map(display_of).collect();
     let primary = app.primary_monitor().ok().flatten().and_then(|primary| {
@@ -107,7 +107,7 @@ pub fn displays(app: &tauri::AppHandle) -> Option<Vec<Display>> {
 }
 
 /// 창의 바깥 사각형. 좌표계는 `display_of`와 같다.
-fn window_rect(window: &WebviewWindow) -> Option<Rect> {
+pub(super) fn window_rect(window: &WebviewWindow) -> Option<Rect> {
     let position = window.outer_position().ok()?;
     let size = window.outer_size().ok()?;
     let scale = if LOGICAL_DESKTOP {
@@ -154,7 +154,7 @@ fn scaled_rect(x: i32, y: i32, width: u32, height: u32, divisor: f64) -> Rect {
 /// 창을 계산한 사각형에 맞춘다. 좌표계는 `display_of`와 같다.
 /// macOS는 논리 좌표를 그대로 넘겨, 숨긴 창이 있는 화면의 배율로 다시 환산되지 않게 한다.
 /// Windows는 먼저 그 모니터로 옮긴 뒤 크기를 정하고 다시 위치를 맞춘다. 배율이 다른 모니터로 옮기면 창 크기가 그 배율에 맞춰 바뀌기 때문이다.
-fn place(window: &WebviewWindow, rect: Rect) -> tauri::Result<()> {
+pub(super) fn place(window: &WebviewWindow, rect: Rect) -> tauri::Result<()> {
     if LOGICAL_DESKTOP {
         window.set_position(LogicalPosition::new(f64::from(rect.x), f64::from(rect.y)))?;
         return window.set_size(LogicalSize::new(

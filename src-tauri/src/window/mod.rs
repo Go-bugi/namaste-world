@@ -1,6 +1,7 @@
 //! 창별 Rust 코드. 창을 고르고 띄우는 일만 하고, 위치 계산은 `placement`에 맡긴다.
 
 pub mod main;
+pub mod recap;
 
 use crate::placement::window_to_show;
 use tauri::Manager;

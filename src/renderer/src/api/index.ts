@@ -11,10 +11,15 @@ import type { HookInstallation } from '@renderer/types/bindings/HookInstallation
 import type { LoginStatus } from '@renderer/types/bindings/LoginStatus';
 import type { ModelList } from '@renderer/types/bindings/ModelList';
 import type { OnboardingError } from '@renderer/types/bindings/OnboardingError';
+import type { RecapError } from '@renderer/types/bindings/RecapError';
+import type { RecapRequest } from '@renderer/types/bindings/RecapRequest';
+import type { RecapSummary } from '@renderer/types/bindings/RecapSummary';
+import type { RecapVideo } from '@renderer/types/bindings/RecapVideo';
+import type { RecapWindowError } from '@renderer/types/bindings/RecapWindowError';
 import type { Selection } from '@renderer/types/bindings/Selection';
 import type { ShellKind } from '@renderer/types/bindings/ShellKind';
 import type { ShellSetup } from '@renderer/types/bindings/ShellSetup';
-import { HOOK_EVENT, HOOK_INSTALLATION } from '@renderer/types/ipc';
+import { HOOK_EVENT, HOOK_INSTALLATION, RECAP_CLOSED, RECAP_VIDEO } from '@renderer/types/ipc';
 
 /** Rust 명령 에러가 아닌 IPC 실패. 없는 명령이나 인자 모양 불일치처럼 Tauri가 문자열로 reject할 때 쓴다. */
 export type IpcError = { readonly kind: 'ipc'; readonly message: string };
@@ -84,6 +89,24 @@ export const api = {
    */
   detectWithShell: (shell: ShellKind): ResultAsync<Detection, IpcError> =>
     call(invoke('detect_with_shell', { shell })),
+  /**
+   * 고른 세션의 대화 기록을 읽어 시작 설정에서 고른 에이전트에 세션별로 요약시킨다.
+   * CLI를 비대화 모드로 실행해 사용자 구독 사용량을 쓴다. 최대 2분 걸린다.
+   */
+  createRecap: (request: RecapRequest): ResultAsync<RecapSummary, RecapError | IpcError> =>
+    call<RecapSummary, RecapError>(invoke('create_recap', { request })),
+  /** 영상을 넘기고 작은 창 옆에 영상 창을 연다. 영상 창이 이미 열려 있으면 새 영상으로 바뀐다. */
+  openRecapVideo: (video: RecapVideo): ResultAsync<void, RecapWindowError | IpcError> =>
+    call<void, RecapWindowError>(invoke('open_recap_video', { video })),
+  /** 마지막으로 넘긴 영상. 없으면 undefined다. */
+  getRecapVideo: (): ResultAsync<RecapVideo | undefined, IpcError> =>
+    call(invoke<RecapVideo | null>('recap_video')).map((video) => video ?? undefined),
+  /** 영상 창에 새 영상이 올 때마다 handler를 부른다. 돌려받은 함수로 구독을 끝낸다. */
+  onRecapVideo: (handler: (video: RecapVideo) => void): ResultAsync<UnlistenFn, IpcError> =>
+    call(listen<RecapVideo>(RECAP_VIDEO, (message) => handler(message.payload))),
+  /** 영상 창을 닫을 때마다 handler를 부른다. 돌려받은 함수로 구독을 끝낸다. */
+  onRecapClosed: (handler: () => void): ResultAsync<UnlistenFn, IpcError> =>
+    call(listen(RECAP_CLOSED, () => handler())),
   /** 누르고 있는 마우스로 지금 창을 끌기 시작한다. 테두리 없는 작은 창에서 쓴다. */
   startWindowDrag: (): ResultAsync<void, IpcError> => call(getCurrentWindow().startDragging()),
 };

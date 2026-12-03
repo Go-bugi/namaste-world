@@ -263,3 +263,28 @@ impl LoginHost for AgentCli {
         Some(process::cli_output(&output))
     }
 }
+
+// ---------------------------------------------------------------- 하루 정리 요약
+
+use crate::recap::host::{recap_args, RecapHost};
+use crate::recap::summarize::RECAP_PROCESS_LIMIT;
+
+impl RecapHost for AgentCli {
+    async fn read_transcript(&self, path: &str) -> Option<String> {
+        tokio::fs::read_to_string(path).await.ok()
+    }
+
+    async fn summarize(
+        &self,
+        agent: AgentKind,
+        _environment: &Environment,
+        path: &str,
+        model: &str,
+        prompt: &str,
+    ) -> Option<CliOutput> {
+        let mut command = self.command(path);
+        command.args(recap_args(agent, model, CLAUDE_INIT_SETTINGS, true));
+        let output = process::run_tree_input(command, prompt, RECAP_PROCESS_LIMIT).await?;
+        Some(process::cli_output(&output))
+    }
+}

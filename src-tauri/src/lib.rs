@@ -8,6 +8,7 @@ pub mod login;
 pub mod model;
 pub mod placement;
 mod platform;
+pub mod recap;
 pub mod shell;
 mod state;
 mod tasks;
@@ -29,6 +30,7 @@ pub fn run() {
         .manage(state::SelectionState::new())
         .manage(state::ShellEnvState::new())
         .manage(state::WindowSwitch::new())
+        .manage(state::RecapVideoState::new())
         .setup(|app| {
             tasks::agent_detection::spawn_startup_detection(app.handle().clone());
             tasks::hook_server::spawn(app.handle().clone());
@@ -45,6 +47,9 @@ pub fn run() {
             commands::model::agent_models,
             commands::onboarding::saved_selection,
             commands::onboarding::finish_onboarding,
+            commands::recap::create_recap,
+            commands::recap::open_recap_video,
+            commands::recap::recap_video,
             commands::shell::shell_setup,
             commands::shell::set_shell,
             commands::shell::detect_with_shell

@@ -8,3 +8,9 @@ export const HOOK_EVENT = 'hook-event';
 
 /** 훅 설치가 끝났다. payload는 HookInstallation이다. */
 export const HOOK_INSTALLATION = 'hook-installation';
+
+/** 영상 창에 새 하루 정리 영상이 왔다. payload는 RecapVideo다. */
+export const RECAP_VIDEO = 'recap-video';
+
+/** 영상 창을 닫았다. payload는 없다. */
+export const RECAP_CLOSED = 'recap-closed';

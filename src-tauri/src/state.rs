@@ -404,3 +404,26 @@ mod shell_env_state_tests {
         assert_eq!(state.shell(), Some(ShellKind::GitBash));
     }
 }
+
+/// 마지막으로 영상 창에 넘긴 하루 정리 영상. 영상 창이 열릴 때 읽는다. 디스크에 쓰지 않는다.
+pub struct RecapVideoState {
+    current: Mutex<Option<crate::recap::domain::model::RecapVideo>>,
+}
+
+impl RecapVideoState {
+    pub fn new() -> Self {
+        Self {
+            current: Mutex::new(None),
+        }
+    }
+
+    pub fn get(&self) -> Option<crate::recap::domain::model::RecapVideo> {
+        self.current.lock().ok().and_then(|current| current.clone())
+    }
+
+    pub fn set(&self, video: crate::recap::domain::model::RecapVideo) {
+        if let Ok(mut current) = self.current.lock() {
+            *current = Some(video);
+        }
+    }
+}
