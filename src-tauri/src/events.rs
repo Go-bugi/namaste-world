@@ -12,3 +12,6 @@ pub const RECAP_VIDEO: &str = "recap-video";
 
 /// 영상 창을 닫았다. 작은 창이 받아 출근 버튼을 보여 준다. payload는 없다.
 pub const RECAP_CLOSED: &str = "recap-closed";
+
+/// 레벨이 바뀌었다. payload는 `LevelStatus`다.
+pub const LEVEL_CHANGED: &str = "level-changed";

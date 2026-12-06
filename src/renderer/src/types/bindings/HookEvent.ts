@@ -15,6 +15,10 @@ event: string,
  */
 receivedAt: number, sessionId?: string, toolName?: string, toolUseId?: string, isError?: boolean, cwd?: string, 
 /**
+ * 본문의 `agent_id`. Claude Code가 서브에이전트나 에이전트 팀의 팀원에서 온 이벤트에 붙인다.
+ */
+agentId?: string, 
+/**
  * 1MB 이하인 본문의 원래 입력 전체.
  */
 payload?: JsonValue, 

@@ -14,3 +14,6 @@ export const RECAP_VIDEO = 'recap-video';
 
 /** 영상 창을 닫았다. payload는 없다. */
 export const RECAP_CLOSED = 'recap-closed';
+
+/** 레벨이 바뀌었다. payload는 LevelStatus다. */
+export const LEVEL_CHANGED = 'level-changed';

@@ -8,6 +8,7 @@ import type { Detection } from '@renderer/types/bindings/Detection';
 import type { Environment } from '@renderer/types/bindings/Environment';
 import type { HookEvent } from '@renderer/types/bindings/HookEvent';
 import type { HookInstallation } from '@renderer/types/bindings/HookInstallation';
+import type { LevelStatus } from '@renderer/types/bindings/LevelStatus';
 import type { LoginStatus } from '@renderer/types/bindings/LoginStatus';
 import type { ModelList } from '@renderer/types/bindings/ModelList';
 import type { OnboardingError } from '@renderer/types/bindings/OnboardingError';
@@ -19,7 +20,13 @@ import type { RecapWindowError } from '@renderer/types/bindings/RecapWindowError
 import type { Selection } from '@renderer/types/bindings/Selection';
 import type { ShellKind } from '@renderer/types/bindings/ShellKind';
 import type { ShellSetup } from '@renderer/types/bindings/ShellSetup';
-import { HOOK_EVENT, HOOK_INSTALLATION, RECAP_CLOSED, RECAP_VIDEO } from '@renderer/types/ipc';
+import {
+  HOOK_EVENT,
+  HOOK_INSTALLATION,
+  LEVEL_CHANGED,
+  RECAP_CLOSED,
+  RECAP_VIDEO,
+} from '@renderer/types/ipc';
 
 /** Rust 명령 에러가 아닌 IPC 실패. 없는 명령이나 인자 모양 불일치처럼 Tauri가 문자열로 reject할 때 쓴다. */
 export type IpcError = { readonly kind: 'ipc'; readonly message: string };
@@ -107,6 +114,11 @@ export const api = {
   /** 영상 창을 닫을 때마다 handler를 부른다. 돌려받은 함수로 구독을 끝낸다. */
   onRecapClosed: (handler: () => void): ResultAsync<UnlistenFn, IpcError> =>
     call(listen(RECAP_CLOSED, () => handler())),
+  /** 지금 레벨. 진행 상황을 불러오는 중이면 끝날 때까지 기다린다. */
+  getLevelStatus: (): ResultAsync<LevelStatus, IpcError> => call(invoke('level_status')),
+  /** 레벨이 바뀔 때마다 handler를 부른다. 돌려받은 함수로 구독을 끝낸다. */
+  onLevelChanged: (handler: (status: LevelStatus) => void): ResultAsync<UnlistenFn, IpcError> =>
+    call(listen<LevelStatus>(LEVEL_CHANGED, (message) => handler(message.payload))),
   /** 누르고 있는 마우스로 지금 창을 끌기 시작한다. 테두리 없는 작은 창에서 쓴다. */
   startWindowDrag: (): ResultAsync<void, IpcError> => call(getCurrentWindow().startDragging()),
 };

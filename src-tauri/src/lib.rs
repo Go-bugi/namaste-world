@@ -4,6 +4,7 @@ mod commands;
 mod error;
 mod events;
 pub mod hook;
+pub mod level;
 pub mod login;
 pub mod model;
 pub mod placement;
@@ -27,13 +28,15 @@ pub fn run() {
     platform::plugins(builder)
         .manage(state::AgentDetection::new())
         .manage(state::HookInstallState::new())
+        .manage(state::LevelState::new())
         .manage(state::SelectionState::new())
         .manage(state::ShellEnvState::new())
         .manage(state::WindowSwitch::new())
         .manage(state::RecapVideoState::new())
         .setup(|app| {
             tasks::agent_detection::spawn_startup_detection(app.handle().clone());
-            tasks::hook_server::spawn(app.handle().clone());
+            let level_events = tasks::level_tracker::spawn(app.handle().clone());
+            tasks::hook_server::spawn(app.handle().clone(), level_events);
             tasks::display_watch::spawn(app.handle().clone());
             Ok(())
         })
@@ -43,6 +46,7 @@ pub fn run() {
             commands::agent::redetect_agents,
             commands::hook::hook_installation,
             commands::hook::reinstall_hooks,
+            commands::level::level_status,
             commands::login::agent_login_status,
             commands::model::agent_models,
             commands::onboarding::saved_selection,

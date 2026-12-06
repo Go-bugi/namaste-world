@@ -1,5 +1,6 @@
 use crate::agent::domain::model::Detection;
 use crate::hook::domain::model::HookInstallation;
+use crate::level::domain::level::LevelStatus;
 use crate::model::domain::model::Selection;
 use crate::shell::model::{ShellEnv, ShellKind};
 use std::sync::Mutex;
@@ -54,6 +55,32 @@ impl HookInstallState {
     /// 끝난 설치 결과로 보관한 결과를 바꾼다.
     pub fn publish(&self, installation: HookInstallation) {
         self.latest.send_replace(Some(installation));
+    }
+}
+
+/// 지금 레벨. 앱 시작 때 진행 상황을 불러오기 전에는 `None`이다.
+/// 누적 경험치와 파일 저장은 `tasks::level_tracker`가 맡고, 여기에는 화면에 줄 레벨만 둔다.
+pub struct LevelState {
+    latest: watch::Sender<Option<LevelStatus>>,
+}
+
+impl LevelState {
+    pub fn new() -> Self {
+        Self {
+            latest: watch::Sender::new(None),
+        }
+    }
+
+    /// 지금 레벨. 진행 상황을 아직 불러오지 않았으면 끝날 때까지 기다린다.
+    pub async fn latest(&self) -> Option<LevelStatus> {
+        let mut receiver = self.latest.subscribe();
+        let result = receiver.wait_for(Option::is_some).await;
+        result.ok().and_then(|value| *value)
+    }
+
+    /// 레벨을 바꾼다.
+    pub fn publish(&self, status: LevelStatus) {
+        self.latest.send_replace(Some(status));
     }
 }
 
