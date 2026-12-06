@@ -103,6 +103,30 @@ pub fn window_to_show(main_exists: bool) -> &'static str {
     }
 }
 
+/// `anchor` 창 옆에 둘 `size`(논리 크기) 창의 사각형. `display`는 anchor가 있는 모니터다.
+/// 왼쪽에 `gap`만큼 띄워 두고, 왼쪽에 자리가 없으면 오른쪽에 둔다. 아래쪽은 anchor와 맞춘다.
+/// 작업 영역보다 크면 작업 영역 크기로 줄이고, 작업 영역을 벗어나지 않게 민다.
+pub fn beside_rect(display: &Display, anchor: Rect, size: (f64, f64), gap: f64) -> Rect {
+    let area = display.work_area;
+    let physical = |value: f64| (value * display.scale).round().max(0.0) as i64;
+    let width = physical(size.0).min(i64::from(area.width));
+    let height = physical(size.1).min(i64::from(area.height));
+    let gap = physical(gap);
+    let (left, top) = (i64::from(area.x), i64::from(area.y));
+    let right = left + i64::from(area.width);
+    let bottom = top + i64::from(area.height);
+    let before = i64::from(anchor.x) - gap - width;
+    let after = i64::from(anchor.x) + i64::from(anchor.width) + gap;
+    let x = if before >= left { before } else { after };
+    let y = i64::from(anchor.y) + i64::from(anchor.height) - height;
+    Rect {
+        x: x.clamp(left, right - width) as i32,
+        y: y.clamp(top, bottom - height) as i32,
+        width: width as u32,
+        height: height as u32,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -644,5 +668,127 @@ mod relocation_tests {
                 prop_assert_eq!(relocation(&displays, moved, primary_index, SIZE, MARGIN), None);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod beside_tests {
+    use super::*;
+
+    fn screen(scale: f64) -> Display {
+        let area = Rect {
+            x: 0,
+            y: 25,
+            width: 1440,
+            height: 875,
+        };
+        Display {
+            bounds: area,
+            work_area: area,
+            scale,
+        }
+    }
+
+    /// 오른쪽 아래 구석의 작은 창.
+    const CORNER: Rect = Rect {
+        x: 1104,
+        y: 564,
+        width: 320,
+        height: 320,
+    };
+
+    #[test]
+    fn opens_left_of_anchor_aligned_to_bottom() {
+        let got = beside_rect(&screen(1.0), CORNER, (560.0, 360.0), 12.0);
+        assert_eq!(
+            got,
+            Rect {
+                x: 1104 - 12 - 560,
+                y: 564 + 320 - 360,
+                width: 560,
+                height: 360,
+            }
+        );
+    }
+
+    #[test]
+    fn opens_right_when_no_room_on_left() {
+        let anchor = Rect { x: 100, ..CORNER };
+        let got = beside_rect(&screen(1.0), anchor, (560.0, 360.0), 12.0);
+        assert_eq!(got.x, 100 + 320 + 12);
+    }
+
+    #[test]
+    fn stays_inside_work_area() {
+        let anchor = Rect {
+            x: 0,
+            y: 25,
+            width: 1300,
+            height: 100,
+        };
+        let got = beside_rect(&screen(1.0), anchor, (560.0, 360.0), 12.0);
+        assert_eq!(got.x, 1440 - 560);
+        assert_eq!(got.y, 25);
+    }
+
+    #[test]
+    fn scales_size_and_gap_by_display_scale() {
+        let got = beside_rect(&screen(2.0), CORNER, (100.0, 50.0), 10.0);
+        assert_eq!(got.width, 200);
+        assert_eq!(got.height, 100);
+        assert_eq!(got.x, 1104 - 20 - 200);
+    }
+
+    #[test]
+    fn shrinks_to_work_area() {
+        let got = beside_rect(&screen(1.0), CORNER, (5000.0, 5000.0), 12.0);
+        assert_eq!((got.width, got.height), (1440, 875));
+        assert_eq!((got.x, got.y), (0, 25));
+    }
+}
+
+#[cfg(test)]
+mod fr_recap_010_tests {
+    use super::*;
+
+    fn screen() -> Display {
+        let area = Rect {
+            x: 0,
+            y: 25,
+            width: 1440,
+            height: 875,
+        };
+        Display {
+            bounds: area,
+            work_area: area,
+            scale: 1.0,
+        }
+    }
+
+    #[test]
+    fn fr_recap_010_bottom_right_anchor_opens_video_on_left_with_bottoms_aligned() {
+        let anchor = Rect {
+            x: 1440 - 16 - 320,
+            y: 25 + 875 - 16 - 320,
+            width: 320,
+            height: 320,
+        };
+        let got = beside_rect(&screen(), anchor, (560.0, 360.0), 12.0);
+        assert_eq!(got.x + got.width as i32 + 12, anchor.x);
+        assert_eq!(got.y + got.height as i32, anchor.y + anchor.height as i32);
+    }
+
+    #[test]
+    fn fr_recap_010_left_edge_anchor_opens_video_on_right_inside_work_area() {
+        let anchor = Rect {
+            x: 0,
+            y: 300,
+            width: 320,
+            height: 320,
+        };
+        let got = beside_rect(&screen(), anchor, (560.0, 360.0), 12.0);
+        assert_eq!(got.x, anchor.x + anchor.width as i32 + 12);
+        assert!(got.x + got.width as i32 <= 1440);
+        assert!(got.y >= 25 && got.y + got.height as i32 <= 25 + 875);
     }
 }

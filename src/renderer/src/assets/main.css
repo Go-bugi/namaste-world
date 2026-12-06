@@ -204,3 +204,249 @@ body,
     animation: none;
   }
 }
+
+/* 퇴근 흐름(버튼, 요약 대기, 영상 썸네일). 3D 위에 겹친다.
+   macOS 빌드 타깃이 Safari 13이라 flex gap과 inset은 쓰지 않는다 */
+.window-drag-area {
+  position: relative;
+}
+
+.recap-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+/* 출근 중에는 커서를 올렸을 때만 퇴근 버튼이 보인다(D-09) */
+.window-drag-area:hover .recap-controls,
+.recap-controls:focus-within {
+  opacity: 1;
+}
+
+.recap-controls > * + * {
+  margin-left: 6px;
+}
+
+.recap-button,
+.recap-text-button {
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(20, 22, 30, 0.72);
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.recap-button.is-primary {
+  background: #e8673c;
+  border-color: #e8673c;
+}
+
+/* 영상 창을 닫은 뒤 가운데에 크게 띄우는 출근 버튼 */
+.recap-clock-in {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.recap-clock-in-button {
+  padding: 14px 34px;
+  border: 0;
+  border-radius: 999px;
+  background: #2f6fed;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: 0 8px 22px rgba(20, 60, 160, 0.45);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.15s ease;
+}
+
+.recap-clock-in-button:hover {
+  transform: scale(1.05);
+}
+
+.recap-button:hover,
+.recap-text-button:hover {
+  filter: brightness(1.12);
+}
+
+/* 요약을 기다리는 동안 아래쪽에 띄우는 안내 */
+.recap-overlay {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(16, 18, 26, 0.82);
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  box-sizing: border-box;
+}
+
+.recap-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.recap-caption > * + * {
+  margin-top: 8px;
+}
+
+.recap-subtitle {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+}
+
+/* 영상 썸네일. 유튜브 썸네일처럼 파란 배경 왼쪽에 흰 판을 들고, 오른쪽에 얼굴을 크게 둔다 */
+.recap-thumb-wrap {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+}
+
+.recap-thumb-label {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #e62117;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.recap-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  /* 16:9 */
+  padding-top: 56.25%;
+  background: radial-gradient(circle at 75% 40%, #3a6df0 0%, #10297a 70%);
+  box-shadow: 0 8px 22px rgba(10, 20, 60, 0.45);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.recap-thumb:hover {
+  transform: scale(1.02);
+}
+
+.recap-thumb-face {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 52%;
+}
+
+.recap-thumb-board {
+  position: absolute;
+  top: 9%;
+  left: 5%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 52%;
+  padding: 7px 8px;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+  transform: rotate(-2deg);
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.recap-thumb-board > * + * {
+  margin-top: 4px;
+}
+
+.recap-thumb-headline {
+  color: #1f5bd8;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  word-break: keep-all;
+}
+
+.recap-thumb-chip {
+  padding: 1px 5px;
+  background: #e62117;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.recap-thumb-badge {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #18a957;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.recap-thumb-duration {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.recap-thumb-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 27px;
+  border-radius: 8px;
+  background: rgba(230, 33, 23, 0.92);
+  color: #fff;
+  font-size: 13px;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.15s ease;
+}
+
+.recap-thumb:hover .recap-thumb-play {
+  opacity: 1;
+}

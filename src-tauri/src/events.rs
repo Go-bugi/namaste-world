@@ -7,5 +7,11 @@ pub const HOOK_EVENT: &str = "hook-event";
 /// 훅 설치가 끝났다. payload는 `HookInstallation`이다.
 pub const HOOK_INSTALLATION: &str = "hook-installation";
 
+/// 영상 창에 새 하루 정리 영상을 넘겼다. payload는 `RecapVideo`다.
+pub const RECAP_VIDEO: &str = "recap-video";
+
+/// 영상 창을 닫았다. 작은 창이 받아 출근 버튼을 보여 준다. payload는 없다.
+pub const RECAP_CLOSED: &str = "recap-closed";
+
 /// 레벨이 바뀌었다. payload는 `LevelStatus`다.
 pub const LEVEL_CHANGED: &str = "level-changed";

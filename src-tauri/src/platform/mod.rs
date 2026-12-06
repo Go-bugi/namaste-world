@@ -162,6 +162,24 @@ mod unsupported {
         }
     }
 
+    /// 실행할 CLI가 없어 늘 띄우지 못한 것으로 낸다.
+    impl crate::recap::host::RecapHost for AgentCli {
+        async fn read_transcript(&self, _path: &str) -> Option<String> {
+            None
+        }
+
+        async fn summarize(
+            &self,
+            _agent: crate::agent::domain::model::AgentKind,
+            _environment: &Environment,
+            _path: &str,
+            _model: &str,
+            _prompt: &str,
+        ) -> Option<crate::login::host::CliOutput> {
+            None
+        }
+    }
+
     impl Host for AgentHost {
         async fn targets(&self) -> Vec<Target> {
             Vec::new()
