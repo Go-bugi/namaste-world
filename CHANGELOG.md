@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.0-alpha.5](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2026-12-06)
+
+
+### Features
+
+* **level:** 질문과 도구 사용으로 경험치를 쌓아 작은 창에 레벨 표시 ([#30](https://github.com/Go-bugi/namaste-world/issues/30)) ([dec08b4](https://github.com/Go-bugi/namaste-world/commit/dec08b4c9a954c2772b68e22fc19d62df58c4504))
+* **recap:** 퇴근하면 세션별 작업과 어려움을 정리한 하루 정리 영상 추가 ([a1972e4](https://github.com/Go-bugi/namaste-world/commit/a1972e4d1f529d6d7ca2dff7d2a5544a0d6cf9bf))
+* **window:** 작은 창을 다른 앱의 전체 화면과 모든 데스크톱 위에 표시하고 모니터가 바뀌면 보이는 곳으로 이동 ([#25](https://github.com/Go-bugi/namaste-world/issues/25)) ([0357c95](https://github.com/Go-bugi/namaste-world/commit/0357c95bb5837cda30e34ad3aa68adee86f5c08c))
+* 작업 상태를 보여 주는 방과 캐릭터를 작은 창에 추가 ([#29](https://github.com/Go-bugi/namaste-world/issues/29)) ([5863884](https://github.com/Go-bugi/namaste-world/commit/58638846ccc343adf22e3a08819647bb32a908aa))
+* 퇴근하면 세션별 작업과 어려움을 정리한 하루 정리 영상 추가 ([c96cd54](https://github.com/Go-bugi/namaste-world/commit/c96cd54d4ca02eac196bfa14ad5d5a4be72d9b8d))
+
 ## [0.1.0-alpha.4](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-11-17)
 
 
