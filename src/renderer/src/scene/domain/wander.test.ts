@@ -4,6 +4,7 @@ import {
   clampToBounds,
   headingTo,
   pickTarget,
+  rotateByHeading,
   startCheering,
   startPaused,
   stepWander,
@@ -80,6 +81,29 @@ describe('turnToward', () => {
       Math.abs(Math.atan2(Math.sin(target - h), Math.cos(target - h)));
     expect(gap(turnToward(heading, target, 8, dt))).toBeLessThanOrEqual(gap(heading) + 1e-9);
   });
+});
+
+describe('rotateByHeading', () => {
+  it('heading이 0이면 그대로다', () => {
+    expect(rotateByHeading({ x: 0.2, z: 0.5 }, 0)).toEqual({ x: 0.2, z: 0.5 });
+  });
+
+  it('+x를 보고 있으면 몸 기준 앞(+z)이 바닥의 +x가 된다', () => {
+    const p = rotateByHeading({ x: 0, z: 1 }, Math.PI / 2);
+    expect(p.x).toBeCloseTo(1);
+    expect(p.z).toBeCloseTo(0);
+  });
+
+  test.prop([point, fc.double({ min: -10, max: 10, noNaN: true })])(
+    '길이가 바뀌지 않고, 돌린 만큼 되돌리면 제자리다',
+    (p, heading) => {
+      const turned = rotateByHeading(p, heading);
+      expect(Math.hypot(turned.x, turned.z)).toBeCloseTo(Math.hypot(p.x, p.z));
+      const back = rotateByHeading(turned, -heading);
+      expect(back.x).toBeCloseTo(p.x);
+      expect(back.z).toBeCloseTo(p.z);
+    },
+  );
 });
 
 describe('pickTarget', () => {

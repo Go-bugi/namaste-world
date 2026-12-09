@@ -68,6 +68,13 @@ export function headingTo(from: Point, to: Point): number {
   return Math.atan2(to.x - from.x, to.z - from.z);
 }
 
+/** 몸 기준 좌표 p(+z가 앞)를 heading을 보고 선 몸의 바닥 좌표 변위로 바꾼다. three.js의 y축 회전과 같다. */
+export function rotateByHeading(p: Point, heading: number): Point {
+  const cos = Math.cos(heading);
+  const sin = Math.sin(heading);
+  return { x: p.x * cos + p.z * sin, z: -p.x * sin + p.z * cos };
+}
+
 /** 두 각도의 차이를 -π~π로 줄인다. */
 const angleGap = (from: number, to: number): number =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
