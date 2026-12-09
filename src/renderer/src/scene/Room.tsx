@@ -81,7 +81,7 @@ function Wall({ position, rotationY, length, opening }: WallProps): React.JSX.El
 }
 
 type RoomProps = {
-  /** 바닥 한 변의 길이. 바닥 윗면이 y=0이고 가운데가 원점이다. */
+  /** 벽 안쪽 바닥 한 변의 길이. 바닥 윗면이 y=0이고 가운데가 원점이다. */
   readonly size: number;
 };
 
@@ -100,8 +100,12 @@ function Room({ size }: RoomProps): React.JSX.Element {
   };
   return (
     <group>
-      <mesh position={[0, -FLOOR_THICKNESS / 2, 0]} receiveShadow>
-        <boxGeometry args={[size, FLOOR_THICKNESS, size]} />
+      {/* 바닥판을 벽 두께만큼 넓혀 벽 아래까지 깐다. 열린 쪽 끝에서 벽이 바닥판 옆에 떠 보이지 않는다 */}
+      <mesh
+        position={[-WALL_THICKNESS / 2, -FLOOR_THICKNESS / 2, -WALL_THICKNESS / 2]}
+        receiveShadow
+      >
+        <boxGeometry args={[size + WALL_THICKNESS, FLOOR_THICKNESS, size + WALL_THICKNESS]} />
         <meshStandardMaterial color={COLORS.floor} roughness={0.85} />
       </mesh>
       {/* 오른쪽 벽을 두께만큼 길게 해 두 벽이 만나는 모서리에 틈이 생기지 않게 한다 */}
