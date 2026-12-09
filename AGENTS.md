@@ -48,6 +48,7 @@ pnpm build:mac        # dmg 패키징. build:win은 nsis 설치 파일, build:wi
 - **앱 버전은 `package.json` 하나에서 옵니다.** `tauri.conf.json`의 `version`이 `"../package.json"`을 가리킵니다. `Cargo.toml`의 `version`은 `0.0.0`으로 고정하고 올리지 않습니다. 올리면 브랜치마다 값이 달라져 back-merge 때 `Cargo.toml`, `Cargo.lock`이 충돌합니다.
 - 렌더러 의존성은 Vite가 번들하므로 지금처럼 `devDependencies`에 추가합니다. Rust 의존성은 `src-tauri/Cargo.toml`에 추가하고 `Cargo.lock`도 커밋합니다(CI가 `--locked`로 검사).
 - 기획 문서는 `design/`에 둡니다.
+- 개발할 때 직접 돌리는 Node 스크립트는 `scripts/`에 둡니다. 앱 빌드에는 들어가지 않습니다. 캐릭터에 Mixamo 애니메이션을 더할 때는 앱에서 FBX를 읽지 않고, `scripts/retarget-mixamo.mjs`로 `buddy.glb` 뼈대에 맞춘 glb를 만들어 `public/models/`에 넣습니다. 사용법은 그 파일 첫 주석에 있습니다.
 
 ## 폴더 구조
 
