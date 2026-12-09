@@ -57,7 +57,7 @@ pnpm build:mac        # dmg 패키징. build:win은 nsis 설치 파일, build:wi
 ```
 src/renderer/
   index.html            # main 창 진입 HTML. 창이 늘면 <창 이름>.html을 추가
-  public/               # 웹뷰가 URL로 읽는 정적 파일 (models/, draco/, hdr/, sounds/)
+  public/               # 웹뷰가 URL로 읽는 정적 파일 (models/)
   src/
     windows/<창 이름>/   # 창별 진입점(main.tsx, App.tsx). 화면 조립만 함
     scene/              # R3F(Canvas 안) 코드
