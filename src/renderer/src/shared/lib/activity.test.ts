@@ -7,7 +7,6 @@ import {
   expireSessions,
   isWorking,
   SESSION_TIMEOUT_MS,
-  WAITING_TIMEOUT_MS,
   type ActiveSessions,
 } from './activity';
 
@@ -22,6 +21,10 @@ const hook = (event: string, overrides: Partial<HookEvent> = {}): HookEvent => (
 });
 
 const NONE: ActiveSessions = {};
+
+/** Claude Code의 Notification. 종류는 본문의 `notification_type`에 온다 */
+const notification = (type: string): HookEvent =>
+  hook('Notification', { payload: { hook_event_name: 'Notification', notification_type: type } });
 
 describe('applyHookEvent', () => {
   it('질문을 보내면 작업 중이 된다', () => {
@@ -136,6 +139,32 @@ describe('activityOf', () => {
     expect(activityOf(run('UserPromptSubmit', 'Notification'))).toBe('waiting');
   });
 
+  it('Claude가 답을 마치고 입력을 기다린다는 알림(idle_prompt)이 오면 대기다', () => {
+    expect(activityOf(run('UserPromptSubmit', notification('idle_prompt')))).toBe('idle');
+  });
+
+  it('Stop 없이 중단된 세션도 idle_prompt가 오면 대기다', () => {
+    expect(activityOf(run('PreToolUse', 'PermissionRequest', notification('idle_prompt')))).toBe(
+      'idle',
+    );
+  });
+
+  it.each([
+    'permission_prompt',
+    'elicitation_dialog',
+    'elicitation_url_dialog',
+    'agent_needs_input',
+  ])('작업 중에 %s 알림이 오면 기다린다', (type) => {
+    expect(activityOf(run('UserPromptSubmit', notification(type)))).toBe('waiting');
+  });
+
+  it.each(['auth_success', 'agent_completed', 'quota_auto_resume_fired', 'plugin_notification'])(
+    '작업 중에 %s 알림이 와도 기다리지 않는다',
+    (type) => {
+      expect(activityOf(run('UserPromptSubmit', notification(type)))).toBe('working');
+    },
+  );
+
   it('질문 폼을 띄우면 기다리고, 답하면 다시 작업 중이다', () => {
     expect(activityOf(run('PreToolUse', 'Elicitation'))).toBe('waiting');
     expect(activityOf(run('PreToolUse', 'Elicitation', 'ElicitationResult'))).toBe('working');
@@ -168,30 +197,25 @@ describe('activityOf', () => {
 });
 
 describe('expireSessions', () => {
-  it('사용자 대답을 기다리는 세션은 5분이 지나도 끝나지 않는다', () => {
-    const waiting = run(hook('PermissionRequest', { receivedAt: 0 }));
-    expect(activityOf(expireSessions(waiting, SESSION_TIMEOUT_MS))).toBe('waiting');
+  it('도구 없이 20분 동안 생각해도 작업 중으로 남는다', () => {
+    const working = applyHookEvent(NONE, hook('UserPromptSubmit', { receivedAt: 0 }));
+    expect(isWorking(expireSessions(working, 20 * 60 * 1000))).toBe(true);
   });
 
-  it('사용자 대답을 기다리는 세션도 WAITING_TIMEOUT_MS가 지나면 끝난다', () => {
-    const waiting = run(hook('PermissionRequest', { receivedAt: 0 }));
-    expect(activityOf(expireSessions(waiting, WAITING_TIMEOUT_MS))).toBe('idle');
-  });
-
-  it('5분 동안 신호가 없으면 그 세션은 끝난 것으로 본다', () => {
+  it('SESSION_TIMEOUT_MS 동안 신호가 없으면 그 세션은 끝난 것으로 본다', () => {
     const working = applyHookEvent(NONE, hook('UserPromptSubmit', { receivedAt: 0 }));
     expect(isWorking(expireSessions(working, SESSION_TIMEOUT_MS))).toBe(false);
+  });
+
+  it('사용자 대답을 기다리는 세션도 SESSION_TIMEOUT_MS가 지나면 끝난다', () => {
+    const waiting = run(hook('PermissionRequest', { receivedAt: 0 }));
+    expect(activityOf(expireSessions(waiting, SESSION_TIMEOUT_MS - 1))).toBe('waiting');
+    expect(activityOf(expireSessions(waiting, SESSION_TIMEOUT_MS))).toBe('idle');
   });
 
   it('작업 중에 온 다른 신호도 마지막 신호 시각을 갱신한다', () => {
     const working = applyHookEvent(NONE, hook('UserPromptSubmit', { receivedAt: 0 }));
     const later = applyHookEvent(working, hook('MessageDisplay', { receivedAt: 240_000 }));
-    expect(isWorking(expireSessions(later, SESSION_TIMEOUT_MS))).toBe(true);
-  });
-
-  it('마지막 신호가 5분 안이면 작업 중으로 남는다', () => {
-    const working = applyHookEvent(NONE, hook('UserPromptSubmit', { receivedAt: 0 }));
-    const later = applyHookEvent(working, hook('PreToolUse', { receivedAt: 60_000 }));
     expect(isWorking(expireSessions(later, SESSION_TIMEOUT_MS))).toBe(true);
   });
 
