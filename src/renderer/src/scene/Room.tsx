@@ -1,4 +1,4 @@
-import { wallPieces, type Box, type Opening } from './wallPieces';
+import { wallPieces, type Box, type Opening } from './domain/wallPieces';
 
 /** 벽 높이와 두께, 바닥 두께. 캐릭터 키가 1.7이다. */
 const WALL_HEIGHT = 2.1;
