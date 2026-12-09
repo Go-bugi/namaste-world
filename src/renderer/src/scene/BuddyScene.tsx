@@ -504,7 +504,11 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
 
     // 클립을 섞는 비율대로 몸을 옮겨, 클립이 바뀌는 동안 엉덩이가 튀지 않게 한다.
     // 타이핑 클립은 엉덩이가 좌판보다 낮아 SEATED_LIFT만큼 들어 올리고, 타이핑, 일어서기, 점프 클립은 의자 자리 기준이다
-    const weightOf = (name: string): number => actions[name]?.getEffectiveWeight() ?? 0;
+    // 한 번도 재생하지 않은 클립도 getEffectiveWeight()가 1이라, mixer가 돌리는 클립만 센다
+    const weightOf = (name: string): number => {
+      const action = actions[name];
+      return action?.isScheduled() ? action.getEffectiveWeight() : 0;
+    };
     const typingWeight = weightOf(CLIPS.working);
     const seatWeight = typingWeight + weightOf(CLIPS.standUp) + weightOf(CLIPS.jump);
     b.position.y = SEATED_LIFT * typingWeight;
