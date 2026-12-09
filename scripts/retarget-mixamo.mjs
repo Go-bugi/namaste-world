@@ -9,6 +9,10 @@
  *   --seat-clip <이름>   엉덩이 위치를 맞출 target.glb의 클립. 그 클립 마지막 프레임의 엉덩이 위치에 평균을 맞춘다
  *   --seat <x,y,z>       엉덩이 평균 위치를 이 값(엉덩이 부모 뼈 기준)에 맞춘다. --seat-clip보다 먼저 쓴다
  *   --loop <최소>-<최대>  반복이 자연스러운 구간을 이 길이(초) 안에서 찾아 잘라낸다 (기본: 3-6)
+ *   --range <시작>-<끝>   반복 구간을 찾지 않고 이 구간(초)을 그대로 잘라 한 번 재생할 클립으로 만든다.
+ *                        이때 --seat, --seat-clip은 평균 대신 첫 프레임의 엉덩이 위치를 맞춘다
+ *   --stand-y <y>        --range와 함께 쓴다. 첫 프레임 높이는 두고 마지막 프레임이 이 높이가 되도록
+ *                        엉덩이 높이를 비례해 줄이거나 늘린다. 앉았다가 일어서는 클립을 좌판 높이에 맞출 때 쓴다
  *   --fps <값>           샘플링 빠르기 (기본: 30)
  *
  * buddy(Meshy 리그)와 Mixamo는 뼈 이름은 같지만 기본 자세(A자세와 T자세)와 뼈의 로컬 축이 다르다.
@@ -209,6 +213,8 @@ function main() {
       'seat-clip': { type: 'string' },
       seat: { type: 'string' },
       loop: { type: 'string', default: '3-6' },
+      range: { type: 'string' },
+      'stand-y': { type: 'string' },
       fps: { type: 'string', default: '30' },
     },
   });
@@ -286,20 +292,38 @@ function main() {
     frames.push({ quats, hips });
   }
 
-  const loop = bestLoop(frames, Math.round(loopMin * fps), Math.round(loopMax * fps), hipsHeight);
-  // 마지막 프레임을 첫 프레임으로 바꿔 반복할 때 이음매가 없게 한다
-  const segment = [...frames.slice(loop.start, loop.end), frames[loop.start]];
+  const range = values.range?.split('-').map(Number);
+  const loop = range
+    ? {
+        start: Math.round(range[0] * fps),
+        end: Math.min(Math.round(range[1] * fps), frameCount - 1),
+      }
+    : bestLoop(frames, Math.round(loopMin * fps), Math.round(loopMax * fps), hipsHeight);
+  // 반복 클립은 마지막 프레임을 첫 프레임으로 바꿔 반복할 때 이음매가 없게 한다
+  const segment = range
+    ? frames.slice(loop.start, loop.end + 1)
+    : [...frames.slice(loop.start, loop.end), frames[loop.start]];
 
-  // 엉덩이 위치는 평균이 앉는 클립의 엉덩이 위치에 오게 옮긴다. 의자 배치를 그 클립에 맞춰 두었기 때문이다
-  const mean = segment
-    .reduce((acc, f) => acc.add(f.hips), new Vector3())
-    .divideScalar(segment.length);
+  // 엉덩이 위치는 평균(한 번 재생하는 클립은 첫 프레임)이 앉는 클립의 엉덩이 위치에 오게 옮긴다.
+  // 의자 배치를 그 클립에 맞춰 두었기 때문이다
+  const anchor = range
+    ? segment[0].hips.clone()
+    : segment.reduce((acc, f) => acc.add(f.hips), new Vector3()).divideScalar(segment.length);
   const seat = values.seat
     ? new Vector3(...values.seat.split(',').map(Number))
     : values['seat-clip']
       ? lastHipsPosition(glb, values['seat-clip'])
-      : mean;
-  const shift = seat.clone().sub(mean);
+      : anchor;
+  const shift = seat.clone().sub(anchor);
+  // 첫 프레임 높이를 기준으로 마지막 프레임이 stand-y가 되게 높이 변화를 비례해 줄인다
+  const standY = range && values['stand-y'] !== undefined ? Number(values['stand-y']) : undefined;
+  const lastY = segment[segment.length - 1].hips.y + shift.y;
+  const heightScale = standY === undefined ? 1 : (standY - seat.y) / (lastY - seat.y);
+  const placeHips = (hips) => {
+    const p = hips.clone().add(shift);
+    p.y = seat.y + (p.y - seat.y) * heightScale;
+    return p;
+  };
 
   const times = Float32Array.from(segment, (_, i) => i / fps);
   const quatTracks = targetBones.map((_, b) => {
@@ -308,12 +332,7 @@ function main() {
     return out;
   });
   const hipsTrack = new Float32Array(segment.length * 3);
-  segment.forEach((f, i) =>
-    f.hips
-      .clone()
-      .add(shift)
-      .toArray(hipsTrack, i * 3),
-  );
+  segment.forEach((f, i) => placeHips(f.hips).toArray(hipsTrack, i * 3));
 
   writeAnimationGlb(
     outPath,
@@ -327,8 +346,10 @@ function main() {
   console.log(
     [
       `원본 클립 ${clip.duration.toFixed(2)}초에서 ${(loop.start / fps).toFixed(2)}~${(loop.end / fps).toFixed(2)}초를 잘랐습니다`,
-      `(${((loop.end - loop.start) / fps).toFixed(2)}초, 이음매 자세 차이 ${loop.distance.toFixed(3)})`,
-      `뼈 ${targetBones.length}개, 엉덩이 평균 위치 ${seat
+      range
+        ? `(${((loop.end - loop.start) / fps).toFixed(2)}초, 한 번 재생)`
+        : `(${((loop.end - loop.start) / fps).toFixed(2)}초, 이음매 자세 차이 ${loop.distance.toFixed(3)})`,
+      `뼈 ${targetBones.length}개, 엉덩이 ${range ? '첫 프레임' : '평균'} 위치 ${seat
         .toArray()
         .map((v) => v.toFixed(3))
         .join(', ')}`,
