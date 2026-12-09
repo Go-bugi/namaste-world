@@ -25,6 +25,7 @@ import {
   type WanderConfig,
   type WanderState,
 } from './domain/wander';
+import { useLimitedMipmaps } from './mipmap';
 import { aimBone } from './pose';
 import Room from './Room';
 
@@ -353,6 +354,7 @@ const SEAT: Point = { x: 0, z: 0 };
 /** 책상. 바닥이 y=0에 닿고 앞 모서리가 캐릭터 무릎 앞에 오도록 옮긴다. */
 function Desk({ opacity }: FurnitureProps): React.JSX.Element {
   const { scene } = useGLTF(DESK_URL);
+  useLimitedMipmaps(scene);
   useFade(scene, opacity);
   return (
     <primitive
@@ -371,6 +373,7 @@ function Desk({ opacity }: FurnitureProps): React.JSX.Element {
 /** 의자. 바닥이 y=0에 닿고 좌판 가운데가 캐릭터 엉덩이 아래에 오도록 옮긴다. */
 function Chair({ opacity }: FurnitureProps): React.JSX.Element {
   const { scene } = useGLTF(CHAIR_URL);
+  useLimitedMipmaps(scene);
   useFade(scene, opacity);
   return (
     <primitive
@@ -423,6 +426,7 @@ type BuddyProps = {
  */
 function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
   const { scene, animations } = useGLTF(MODEL_URL);
+  useLimitedMipmaps(scene);
   const { animations: typingClips } = useGLTF(TYPING_URL);
   const { animations: idleClips } = useGLTF(IDLE_URL);
   const { animations: standUpClips } = useGLTF(STAND_UP_URL);
