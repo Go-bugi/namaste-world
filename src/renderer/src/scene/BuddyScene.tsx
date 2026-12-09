@@ -148,7 +148,7 @@ const ROOM_ROTATION_Y = -Math.PI / 4;
 const ROOM_SIZE = 2.3;
 
 /** 방 크기에 대한 캐릭터 크기. 의자와 책상도 같은 비율로 줄여 캐릭터와 맞춘 배치를 유지한다. */
-const BUDDY_SCALE = 1.05;
+const BUDDY_SCALE = 0.945;
 
 /** 바닥 높이. 모델은 발이 y=0이고 키가 1.7이라 이만큼 내려 화면 가운데쯤에 둔다. */
 const FLOOR_Y = -0.75;
