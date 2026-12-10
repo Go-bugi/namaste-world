@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { useHookActivity } from '@renderer/features/hook-activity/useHookActivity';
+import LevelPicker from '@renderer/features/level-picker/LevelPicker';
 import WindowDragArea from '@renderer/features/window-drag/WindowDragArea';
 
 // three가 커서 첫 화면 번들과 분리한다
@@ -14,6 +15,7 @@ function App(): React.JSX.Element {
       <Suspense fallback={<div className="test-scene-loading">불러오는 중…</div>}>
         <BuddyScene />
       </Suspense>
+      <LevelPicker />
     </WindowDragArea>
   );
 }

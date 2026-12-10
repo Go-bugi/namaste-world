@@ -14,7 +14,16 @@ import {
   type Object3D,
 } from 'three';
 import { activityOf } from '@renderer/shared/lib/activity';
+import { LEVELS, type Level } from '@renderer/shared/lib/level';
 import { useActivityStore } from '@renderer/stores/activityStore';
+import { useLevelStore } from '@renderer/stores/levelStore';
+import {
+  placeDesk,
+  seatFor,
+  type DeskFit,
+  type DeskModel,
+  type DeskPlacement,
+} from './domain/deskLayout';
 import {
   rotateByHeading,
   startCheering,
@@ -32,7 +41,6 @@ import Room from './Room';
 /** public/models의 모델. index.html 기준 상대 경로라 빌드한 앱에서도 같은 경로로 읽는다. */
 const MODEL_URL = './models/buddy.glb';
 const CHAIR_URL = './models/chair.glb';
-const DESK_URL = './models/desk.glb';
 /**
  * 타이핑 클립만 담은 파일. Mixamo의 Typing을 scripts/retarget-mixamo.mjs로 buddy 뼈대에 맞춰 만들었고,
  * 엉덩이 평균 위치를 SEATED_HIPS_Y, SEATED_HIPS_Z 근처에 맞춰 두어(`--seat` 옵션) 아래 의자 배치와 어긋나지 않는다.
@@ -199,26 +207,74 @@ const SEATED_HIPS_Z = 0.05;
 const SEATED_LIFT = (CHAIR.floorY + CHAIR.seatTopY) * CHAIR.scale - (SEATED_HIPS_Y - HIPS_TO_SEAT);
 
 /**
- * 책상 배치. 책상 모델은 가운데가 원점이고 높이 1.80, 바닥 y=-0.90, 앞뒤 깊이 1.16이며,
- * 노트북 화면과 스탠드가 -z 쪽에 있어 앉는 쪽이 +z다. 180° 돌려 앉는 쪽이 캐릭터를 보게 둔다.
+ * 레벨별 책상 모델과 모델에서 잰 값. 모두 노트북이 놓여 있고, 화면이 -z 쪽이라 앉는 쪽이 +z다.
+ * 노트북 본체 윗면과 가운데는 본체 윗면처럼 위를 보는 면을 모아 잰 값이다.
  */
-const DESK = {
-  /** 노트북 키보드 윗면(모델 y≈-0.113)이 타이핑하는 손가락 끝보다 2cm쯤 아래에 오는 크기. */
-  scale: 0.84,
-  floorY: 0.898,
-  halfDepth: 0.578,
-  halfWidth: 0.951,
+const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: string }>> = {
+  1: {
+    url: './models/desk-level1.glb',
+    minX: -0.951,
+    maxX: 0.95,
+    minY: -0.898,
+    minZ: -0.578,
+    maxZ: 0.577,
+    laptopTopY: -0.111,
+    laptopCenterX: 0.039,
+  },
+  2: {
+    url: './models/desk-level2.glb',
+    minX: -0.952,
+    maxX: 0.952,
+    minY: -0.73,
+    minZ: -0.477,
+    maxZ: 0.478,
+    laptopTopY: -0.112,
+    laptopCenterX: -0.037,
+  },
+  3: {
+    url: './models/desk-level3.glb',
+    minX: -0.952,
+    maxX: 0.952,
+    minY: -0.744,
+    minZ: -0.457,
+    maxZ: 0.455,
+    laptopTopY: -0.093,
+    laptopCenterX: -0.012,
+  },
+  4: {
+    url: './models/desk-level4.glb',
+    minX: -0.951,
+    maxX: 0.95,
+    minY: -0.77,
+    minZ: -0.656,
+    maxZ: 0.644,
+    laptopTopY: -0.023,
+    laptopCenterX: -0.048,
+  },
+  5: {
+    url: './models/desk-level5.glb',
+    minX: -0.951,
+    maxX: 0.951,
+    minY: -0.74,
+    minZ: -0.477,
+    maxZ: 0.485,
+    laptopTopY: -0.119,
+    laptopCenterX: -0.02,
+  },
+};
+
+/** 타이핑하는 손에 맞춘 책상 자리(캐릭터 기준). 어느 레벨이든 노트북이 같은 자리에 오도록 책상 크기와 위치를 정한다. */
+const DESK_FIT: DeskFit = {
+  /** 노트북 본체 윗면이 타이핑하는 손가락 끝보다 2cm쯤 아래에 오는 높이. */
+  laptopTopY: 0.662,
+  /** 노트북 본체 가운데가 타이핑하는 두 손 사이에 오는 x. */
+  laptopCenterX: -0.063,
   /**
-   * 캐릭터 기준 책상 앞 모서리의 z. 상판이 두꺼워 앉은 허벅지보다 낮으므로, 무릎 앞 끝(z≈0.35)에 맞춰
-   * 무릎이 상판 위로 올라오지 않게 한다. 키보드가 앞 모서리에서 0.1 안쪽부터 있어 손가락 끝(z≈0.5)이 키보드 앞쪽에 닿는다.
+   * 책상 앞 모서리. 상판이 앉은 허벅지보다 낮으므로, 무릎 앞 끝(z≈0.35)에 맞춰 무릎이 상판 위로 올라오지 않게 한다.
+   * 노트북이 앞 모서리 가까이 있어 손가락 끝(z≈0.5)이 키보드 앞쪽에 닿는다.
    */
   frontEdgeZ: 0.35,
-  /**
-   * 책상을 옆으로 미는 거리. 키보드 가운데가 모델 x≈-0.01(돌린 뒤 +0.01)에 있고 타이핑하는 두 손의 가운데가
-   * x≈-0.02라서, 키보드가 두 손 사이에 오도록 그만큼 민다.
-   */
-  offsetX: -0.03,
-} as const;
+};
 
 /** 한 번만 재생하고 마지막 자세에서 멈추게 한다. 일어서기와 점프 클립은 선 자세로 끝나 그 자세로 남는다. */
 function playOnce(action: AnimationAction): void {
@@ -309,15 +365,15 @@ const WALL_GAP = 0.08;
 /** 책상 바깥 모서리와 벽이 없는 바닥 끝 사이 틈. */
 const EDGE_GAP = 0.04;
 
+/** 레벨 1 책상의 의자 자리 기준 배치. 캐릭터 세트의 방 안 위치를 이 책상에 맞춘다. */
+const LEVEL1_DESK = placeDesk(DESK_MODELS[1], DESK_FIT);
+
 /**
- * 캐릭터 세트(캐릭터, 의자, 책상)의 방 안 위치. 책상 왼쪽 끝은 왼쪽 벽(x=-ROOM_SIZE/2)에 붙이고,
- * 책상 바깥 모서리는 벽이 없는 바닥 끝(z=ROOM_SIZE/2) 바로 앞에 오게 한다.
- * 책상은 180° 돌아 있어 왼쪽 끝이 캐릭터 기준 DESK.offsetX - halfWidth, 바깥 모서리가 frontEdgeZ + 깊이에 있다.
+ * 캐릭터 세트(캐릭터, 의자, 책상)의 방 안 위치. 레벨 1 책상의 왼쪽 끝은 왼쪽 벽(x=-ROOM_SIZE/2)에 붙이고,
+ * 바깥 모서리는 벽이 없는 바닥 끝(z=ROOM_SIZE/2) 바로 앞에 오게 한다.
  */
-const BUDDY_ROOM_X =
-  -ROOM_SIZE / 2 + (DESK.halfWidth * DESK.scale - DESK.offsetX) * BUDDY_SCALE + WALL_GAP;
-const BUDDY_ROOM_Z =
-  ROOM_SIZE / 2 - (DESK.frontEdgeZ + 2 * DESK.halfDepth * DESK.scale) * BUDDY_SCALE - EDGE_GAP;
+const BUDDY_ROOM_X = -ROOM_SIZE / 2 + WALL_GAP - LEVEL1_DESK.leftX * BUDDY_SCALE;
+const BUDDY_ROOM_Z = ROOM_SIZE / 2 - EDGE_GAP - LEVEL1_DESK.farZ * BUDDY_SCALE;
 
 /**
  * 돌아다닐 때 벽(걸레받이 포함)과 벽 없는 바닥 끝에서 떨어지는 거리(방 단위).
@@ -348,25 +404,57 @@ const WANDER: WanderConfig = {
   turnInPlaceAngle: Math.PI / 6,
 };
 
-/** 작업을 시작하면 의자 자리(그룹 원점)로 돌아가는 빠르기. */
+/** 작업을 시작하면 의자 자리로 돌아가는 빠르기. */
 const SEAT_DAMPING = 6;
-const SEAT: Point = { x: 0, z: 0 };
+
+type DeskLayout = {
+  readonly url: string;
+  /** 의자 자리 기준 책상 배치. */
+  readonly desk: DeskPlacement;
+  /** 캐릭터 세트 그룹 좌표의 의자 자리. 레벨 1은 원점이다. */
+  readonly seat: Point;
+};
+
+/**
+ * 레벨의 책상과 의자 자리. 책상 크기가 달라도 왼쪽 끝과 바깥 모서리는 레벨 1 책상과 같은 벽과 바닥 끝에 붙이고,
+ * 의자와 캐릭터가 책상을 따라 옮겨 간다.
+ */
+function deskLayout(level: Level): DeskLayout {
+  const desk = placeDesk(DESK_MODELS[level], DESK_FIT);
+  return {
+    url: DESK_MODELS[level].url,
+    desk,
+    seat: seatFor(desk, LEVEL1_DESK.leftX, LEVEL1_DESK.farZ),
+  };
+}
+
+const DESKS: Readonly<Record<Level, DeskLayout>> = {
+  1: deskLayout(1),
+  2: deskLayout(2),
+  3: deskLayout(3),
+  4: deskLayout(4),
+  5: deskLayout(5),
+};
+
+/** 지금 레벨의 의자 자리. useFrame에서 리렌더 없이 읽는다. */
+const currentSeat = (): Point => DESKS[useLevelStore.getState().level].seat;
+
+type DeskProps = FurnitureProps & {
+  readonly url: string;
+  readonly placement: DeskPlacement;
+};
 
 /** 책상. 바닥이 y=0에 닿고 앞 모서리가 캐릭터 무릎 앞에 오도록 옮긴다. */
-function Desk({ opacity }: FurnitureProps): React.JSX.Element {
-  const { scene } = useGLTF(DESK_URL);
+function Desk({ url, placement, opacity }: DeskProps): React.JSX.Element {
+  const { scene } = useGLTF(url);
   useLimitedMipmaps(scene);
   useFade(scene, opacity);
   return (
     <primitive
       object={scene}
-      scale={DESK.scale}
+      scale={placement.scale}
       rotation={[0, Math.PI, 0]}
-      position={[
-        DESK.offsetX,
-        DESK.floorY * DESK.scale,
-        DESK.frontEdgeZ + DESK.halfDepth * DESK.scale,
-      ]}
+      position={[...placement.position]}
     />
   );
 }
@@ -440,11 +528,12 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
   const activity = useActivityStore((s) => activityOf(s.sessions));
   const working = activity !== 'idle';
   const waiting = activity === 'waiting';
+  const layout = useLevelStore((s) => DESKS[s.level]);
   const body = useRef<Group>(null);
   const head = useRef<Object3D>(null);
   const raiseBones = useRef<RaiseBones>({});
   const raiseWeight = useRef(0);
-  const wander = useRef<WanderState>(startPaused(SEAT, 0, WANDER, Math.random));
+  const wander = useRef<WanderState>(startPaused(currentSeat(), 0, WANDER, Math.random));
   const playing = useRef<string | undefined>(undefined);
   const wasWorking = useRef(working);
   // 의자와 책상의 불투명도. 매 프레임 바뀌므로 ref로 두고, 그릴지 말지만 상태로 둔다
@@ -521,8 +610,9 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
 
     if (working) {
       // 의자 자리로 돌아가 정면을 본다. 작업이 끝나면 그 자리에서 일어나 뛴 뒤 걷기 시작한다
-      b.position.x = MathUtils.damp(b.position.x, SEAT.x, SEAT_DAMPING, delta);
-      b.position.z = MathUtils.damp(b.position.z, SEAT.z, SEAT_DAMPING, delta);
+      const seat = currentSeat();
+      b.position.x = MathUtils.damp(b.position.x, seat.x, SEAT_DAMPING, delta);
+      b.position.z = MathUtils.damp(b.position.z, seat.z, SEAT_DAMPING, delta);
       b.rotation.y = turnToward(b.rotation.y, 0, SEAT_DAMPING, delta);
       wander.current = startPaused(
         { x: b.position.x, z: b.position.z },
@@ -582,8 +672,10 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
       {showFurniture && (
         // 의자를 불러오는 동안 캐릭터까지 사라지지 않게 따로 감싼다
         <Suspense fallback={null}>
-          <Chair opacity={furnitureOpacity} />
-          <Desk opacity={furnitureOpacity} />
+          <group position={[layout.seat.x, 0, layout.seat.z]}>
+            <Chair opacity={furnitureOpacity} />
+            <Desk url={layout.url} placement={layout.desk} opacity={furnitureOpacity} />
+          </group>
         </Suspense>
       )}
       <group ref={body}>
@@ -598,7 +690,8 @@ useGLTF.preload(MODEL_URL);
 useGLTF.preload(TYPING_URL);
 useGLTF.preload(IDLE_URL);
 useGLTF.preload(CHAIR_URL);
-useGLTF.preload(DESK_URL);
+// 레벨이 바뀔 때 책상을 불러오느라 의자까지 잠깐 사라지지 않게 모든 레벨의 책상을 미리 받는다
+for (const level of LEVELS) useGLTF.preload(DESK_MODELS[level].url);
 
 /** 작은 창의 3D. 방 바깥은 배경을 그리지 않아 창 뒤의 화면이 비쳐 보인다. */
 function BuddyScene(): React.JSX.Element {

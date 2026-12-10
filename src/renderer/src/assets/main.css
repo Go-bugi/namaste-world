@@ -133,3 +133,35 @@ body,
     transform: translateX(-50%) translateY(-3px);
   }
 }
+
+/* 레벨을 고르는 임시 버튼. 레벨 시스템이 생기면 지운다 */
+.level-picker {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.level-picker-button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+
+.level-picker-button[aria-pressed='true'] {
+  background: #fffdf8;
+  color: #8a5a36;
+  font-weight: 600;
+}
