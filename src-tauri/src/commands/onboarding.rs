@@ -2,7 +2,7 @@ use crate::error::OnboardingError;
 use crate::model::domain::catalog::{parse_selection, selection_json};
 use crate::model::domain::model::Selection;
 use crate::state::{SelectionState, WindowSwitch};
-use crate::window::{self, ONBOARDING};
+use crate::window;
 use tauri::Manager;
 
 /// 고른 값을 저장하는 파일 이름. 앱 데이터 폴더 안에 둔다.
@@ -39,7 +39,7 @@ pub async fn finish_onboarding(
     switch: tauri::State<'_, WindowSwitch>,
 ) -> Result<(), OnboardingError> {
     let _guard = switch.0.lock().await;
-    let onboarding = app.get_webview_window(ONBOARDING);
+    let onboarding = app.get_webview_window(window::onboarding::LABEL);
     window::main::open(&app, onboarding.as_ref()).map_err(|e| OnboardingError::WindowFailed {
         message: e.to_string(),
     })?;

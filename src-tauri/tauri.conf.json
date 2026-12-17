@@ -16,9 +16,13 @@
         "label": "onboarding",
         "title": "Namaste World",
         "url": "onboarding.html",
-        "width": 720,
-        "height": 560,
-        "center": true
+        "width": 360,
+        "height": 600,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "resizable": false,
+        "visible": false
       }
     ],
     "macOSPrivateApi": true,

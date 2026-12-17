@@ -126,7 +126,7 @@ pub(super) fn window_rect(window: &WebviewWindow) -> Option<Rect> {
 
 /// 모니터 하나를 배치 계산에 쓰는 좌표계로 바꾼다.
 /// 논리 좌표계면 모니터마다 자기 배율로 나누고 배율은 1로 둔다. 물리 좌표계면 그대로 두고 배율을 함께 넘긴다.
-fn display_of(monitor: &tauri::Monitor) -> Display {
+pub(super) fn display_of(monitor: &tauri::Monitor) -> Display {
     let scale = monitor.scale_factor();
     let divisor = if LOGICAL_DESKTOP { scale } else { 1.0 };
     let rect = |position: &PhysicalPosition<i32>, size: &PhysicalSize<u32>| {

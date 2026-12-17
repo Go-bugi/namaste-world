@@ -54,14 +54,39 @@ pub fn corner_rect(display: &Display, size: (f64, f64), margin: f64) -> Rect {
     }
 }
 
+/// 논리 크기 `size`의 창을 그 모니터 작업 영역의 오른쪽 위에, 논리 여백 `margin`만큼 띄워 둘 물리 사각형.
+/// macOS 메뉴 막대 바로 아래에 내려온 패널처럼 보이게 둘 때 쓴다. 크기, 여백, 줄이는 규칙은 `corner_rect`와 같다.
+pub fn top_corner_rect(display: &Display, size: (f64, f64), margin: f64) -> Rect {
+    let area = display.work_area;
+    let (x, width) = far_edge(area.x, area.width, size.0, margin, display.scale);
+    let (y, height) = near_edge(area.y, area.height, size.1, margin, display.scale);
+    Rect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
 /// 한 축에서 작업 영역 끝 쪽에 붙인 창의 시작 좌표와 길이.
 fn far_edge(start: i32, length: u32, size: f64, margin: f64, scale: f64) -> (i32, u32) {
+    let (window, gap) = fit(length, size, margin, scale);
+    let offset = u64::from(length) - window - gap;
+    ((i64::from(start) + offset as i64) as i32, window as u32)
+}
+
+/// 한 축에서 작업 영역 시작 쪽에 붙인 창의 시작 좌표와 길이.
+fn near_edge(start: i32, length: u32, size: f64, margin: f64, scale: f64) -> (i32, u32) {
+    let (window, gap) = fit(length, size, margin, scale);
+    ((i64::from(start) + gap as i64) as i32, window as u32)
+}
+
+/// 한 축의 물리 창 길이와 여백. 창은 작업 영역 길이를 넘지 않고, 여백은 남는 만큼만 둔다.
+fn fit(length: u32, size: f64, margin: f64, scale: f64) -> (u64, u64) {
     let physical = |value: f64| (value * scale).round().max(0.0) as u64;
     let length = u64::from(length);
     let window = physical(size).min(length);
-    let gap = physical(margin).min(length - window);
-    let offset = length - window - gap;
-    ((i64::from(start) + offset as i64) as i32, window as u32)
+    (window, physical(margin).min(length - window))
 }
 
 /// 창이 보이는 화면을 벗어났으면 옮길 사각형, 벗어나지 않았으면 None.
@@ -121,6 +146,58 @@ pub fn beside_rect(display: &Display, anchor: Rect, size: (f64, f64), gap: f64) 
     let y = i64::from(anchor.y) + i64::from(anchor.height) - height;
     Rect {
         x: x.clamp(left, right - width) as i32,
+        y: y.clamp(top, bottom - height) as i32,
+        width: width as u32,
+        height: height as u32,
+    }
+}
+
+/// 메뉴 막대(작업 표시줄) 아이콘이 있는 모니터 번호와, 배치 계산 좌표계로 바꾼 아이콘 사각형.
+/// `icon`은 물리 픽셀이고 그 아이콘이 있는 모니터의 배율이 곱해져 있다. `divisors[i]`로 나눈 아이콘의 중심이
+/// `displays[i].bounds` 안에 드는 첫 모니터를 고른다. 논리 좌표계(macOS)면 divisor가 그 모니터 배율이고, 물리 좌표계(Windows)면 1이다.
+/// 어느 모니터에도 들지 않으면 None.
+pub fn anchor_display(displays: &[Display], divisors: &[f64], icon: Rect) -> Option<(usize, Rect)> {
+    displays
+        .iter()
+        .zip(divisors)
+        .enumerate()
+        .find_map(|(index, (display, divisor))| {
+            let scale = |value: f64| (value / divisor).round();
+            let converted = Rect {
+                x: scale(f64::from(icon.x)) as i32,
+                y: scale(f64::from(icon.y)) as i32,
+                width: scale(f64::from(icon.width)) as u32,
+                height: scale(f64::from(icon.height)) as u32,
+            };
+            let (x, y) = center(converted);
+            contains(display.bounds, x, y).then_some((index, converted))
+        })
+}
+
+/// 아이콘(`icon`) 바로 아래에 `gap`만큼 띄워 매단 `size`(논리 크기) 창의 사각형. 가로는 아이콘 가운데에 맞춘다.
+/// 아래에 자리가 없으면(작업 표시줄이 아래에 있는 Windows) 아이콘 위에 둔다.
+/// 작업 영역보다 크면 작업 영역 크기로 줄이고, 작업 영역을 벗어나지 않게 민다.
+pub fn below_rect(display: &Display, icon: Rect, size: (f64, f64), gap: f64) -> Rect {
+    let area = display.work_area;
+    let physical = |value: f64| (value * display.scale).round().max(0.0) as i64;
+    let width = physical(size.0).min(i64::from(area.width));
+    let height = physical(size.1).min(i64::from(area.height));
+    let gap = physical(gap);
+    let (left, top) = (i64::from(area.x), i64::from(area.y));
+    let right = left + i64::from(area.width);
+    let bottom = top + i64::from(area.height);
+    let (center_x, _) = center(icon);
+    let below = i64::from(icon.y) + i64::from(icon.height) + gap;
+    let above = i64::from(icon.y) - gap - height;
+    let y = if below + height <= bottom {
+        below
+    } else if above >= top {
+        above
+    } else {
+        below
+    };
+    Rect {
+        x: (center_x - width / 2).clamp(left, right - width) as i32,
         y: y.clamp(top, bottom - height) as i32,
         width: width as u32,
         height: height as u32,
@@ -368,6 +445,83 @@ mod tests {
             prop_assert_eq!(got.height as f64 / scale, 320.0);
             prop_assert_eq!((x as i64 + 3840 - (got.x as i64 + got.width as i64)) as f64 / scale, 16.0);
         }
+
+        #[test]
+        fn top_corner_result_is_always_inside_work_area(
+            d in display_strategy(),
+            width in 1.0f64..2000.0,
+            height in 1.0f64..2000.0,
+            margin in 0.0f64..64.0,
+        ) {
+            let got = top_corner_rect(&d, (width, height), margin);
+            let wa = d.work_area;
+
+            prop_assert!(got.x >= wa.x);
+            prop_assert!(got.y >= wa.y);
+            prop_assert!(got.x as i64 + got.width as i64 <= wa.x as i64 + wa.width as i64);
+            prop_assert!(got.y as i64 + got.height as i64 <= wa.y as i64 + wa.height as i64);
+        }
+    }
+
+    const PANEL: (f64, f64) = (360.0, 600.0);
+    const PANEL_MARGIN: f64 = 8.0;
+
+    #[test]
+    fn top_corner_is_right_below_menu_bar() {
+        // 메뉴 막대 25px이 위에 있음
+        let d = display(rect(0, 0, 1440, 900), rect(0, 25, 1440, 875), 1.0);
+
+        // x = 1440 - 8 - 360, y = 25 + 8
+        assert_eq!(
+            top_corner_rect(&d, PANEL, PANEL_MARGIN),
+            rect(1072, 33, 360, 600)
+        );
+    }
+
+    #[test]
+    fn top_corner_on_secondary_display_uses_its_work_area() {
+        let d = display(
+            rect(1440, -200, 2560, 1440),
+            rect(1440, -175, 2560, 1415),
+            1.0,
+        );
+
+        assert_eq!(
+            top_corner_rect(&d, PANEL, PANEL_MARGIN),
+            rect(1440 + 2560 - 8 - 360, -175 + 8, 360, 600)
+        );
+    }
+
+    #[test]
+    fn top_corner_scale_multiplies_size_and_margin() {
+        // 200%: 크기 720×1200, 여백 16
+        let d = display(rect(0, 0, 3024, 1964), rect(0, 74, 3024, 1890), 2.0);
+
+        assert_eq!(
+            top_corner_rect(&d, PANEL, PANEL_MARGIN),
+            rect(3024 - 16 - 720, 74 + 16, 720, 1200)
+        );
+    }
+
+    #[test]
+    fn top_corner_too_tall_shrinks_height_and_keeps_only_remaining_margin() {
+        let d = display(rect(0, 0, 1280, 620), rect(0, 25, 1280, 595), 1.0);
+
+        assert_eq!(
+            top_corner_rect(&d, PANEL, PANEL_MARGIN),
+            rect(1280 - 8 - 360, 25, 360, 595)
+        );
+    }
+
+    #[test]
+    fn top_corner_short_area_keeps_only_remaining_margin() {
+        let d = display(rect(0, 0, 1280, 630), rect(0, 25, 1280, 605), 1.0);
+
+        // 남는 높이 5px만 위에 띄운다
+        assert_eq!(
+            top_corner_rect(&d, PANEL, PANEL_MARGIN),
+            rect(1280 - 8 - 360, 30, 360, 600)
+        );
     }
 
     #[test]
@@ -790,5 +944,127 @@ mod fr_recap_010_tests {
         assert_eq!(got.x, anchor.x + anchor.width as i32 + 12);
         assert!(got.x + got.width as i32 <= 1440);
         assert!(got.y >= 25 && got.y + got.height as i32 <= 25 + 875);
+    }
+}
+
+#[cfg(test)]
+mod tray_anchor_tests {
+    use super::*;
+
+    const PANEL: (f64, f64) = (360.0, 600.0);
+    const GAP: f64 = 4.0;
+
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    /// 메뉴 막대 34pt 아래가 작업 영역인 1710×1112 모니터(논리 좌표라 배율 1)
+    fn mac_display() -> Display {
+        Display {
+            bounds: rect(0, 0, 1710, 1112),
+            work_area: rect(0, 34, 1710, 1078),
+            scale: 1.0,
+        }
+    }
+
+    #[test]
+    fn anchor_on_retina_display_is_divided_by_its_scale() {
+        let displays = [mac_display()];
+        // 메뉴 막대의 아이콘. 물리 좌표 (2400, 0) 크기 64×68 = 논리 (1200, 0) 크기 32×34
+        let got = anchor_display(&displays, &[2.0], rect(2400, 0, 64, 68));
+
+        assert_eq!(got, Some((0, rect(1200, 0, 32, 34))));
+    }
+
+    #[test]
+    fn anchor_picks_display_whose_own_scale_puts_it_inside() {
+        // 왼쪽은 배율 2인 주 모니터, 오른쪽은 배율 1인 보조 모니터(논리 x 1710부터)
+        let displays = [
+            mac_display(),
+            Display {
+                bounds: rect(1710, 0, 2560, 1440),
+                work_area: rect(1710, 25, 2560, 1415),
+                scale: 1.0,
+            },
+        ];
+        // 보조 모니터 메뉴 막대의 아이콘. 배율 1이라 물리 좌표가 곧 논리 좌표다
+        let got = anchor_display(&displays, &[2.0, 1.0], rect(3900, 0, 30, 25));
+
+        assert_eq!(got, Some((1, rect(3900, 0, 30, 25))));
+    }
+
+    #[test]
+    fn anchor_outside_every_display_is_none() {
+        assert_eq!(
+            anchor_display(&[mac_display()], &[2.0], rect(-9000, -9000, 10, 10)),
+            None
+        );
+    }
+
+    #[test]
+    fn panel_hangs_below_icon_centered_on_it() {
+        let icon = rect(1200, 0, 32, 34);
+
+        // x = 1216 - 180, y = 34 + 4
+        assert_eq!(
+            below_rect(&mac_display(), icon, PANEL, GAP),
+            rect(1036, 38, 360, 600)
+        );
+    }
+
+    #[test]
+    fn panel_near_right_edge_is_pushed_inside_work_area() {
+        let icon = rect(1660, 0, 32, 34);
+
+        let got = below_rect(&mac_display(), icon, PANEL, GAP);
+
+        assert_eq!(got, rect(1710 - 360, 38, 360, 600));
+    }
+
+    #[test]
+    fn panel_scales_size_and_gap_on_physical_desktop() {
+        // Windows처럼 물리 좌표에 배율 2인 모니터. 위쪽에 작업 표시줄이 있음
+        let d = Display {
+            bounds: rect(0, 0, 3840, 2160),
+            work_area: rect(0, 96, 3840, 2064),
+            scale: 2.0,
+        };
+        let icon = rect(3000, 0, 64, 96);
+
+        assert_eq!(
+            below_rect(&d, icon, PANEL, GAP),
+            rect(3032 - 360, 104, 720, 1200)
+        );
+    }
+
+    #[test]
+    fn icon_in_bottom_taskbar_puts_panel_above_it() {
+        // Windows 작업 표시줄이 아래에 있어 아이콘 아래로는 자리가 없다
+        let d = Display {
+            bounds: rect(0, 0, 1920, 1080),
+            work_area: rect(0, 0, 1920, 1032),
+            scale: 1.0,
+        };
+        let icon = rect(1700, 1040, 24, 32);
+
+        // 아이콘 위 1040 - 4 - 600 = 436이면 작업 표시줄에 걸리므로 작업 영역 아래 끝 1032 - 600에 맞춘다
+        assert_eq!(below_rect(&d, icon, PANEL, GAP), rect(1532, 432, 360, 600));
+    }
+
+    #[test]
+    fn panel_taller_than_work_area_shrinks_to_it() {
+        let d = Display {
+            bounds: rect(0, 0, 1280, 500),
+            work_area: rect(0, 25, 1280, 475),
+            scale: 1.0,
+        };
+        let icon = rect(1000, 0, 24, 25);
+
+        assert_eq!(below_rect(&d, icon, PANEL, GAP), rect(832, 25, 360, 475));
     }
 }
