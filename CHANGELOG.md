@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.1.0-alpha.5](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2026-12-17)
+
+
+### Features
+
+* **activity:** 훅 이벤트로 캐릭터 상태 계산 추가 ([fa4c7cc](https://github.com/Go-bugi/namaste-world/commit/fa4c7ccd05a72cb5eacbd2f292c0ea32fbb55149))
+* **level:** 질문과 도구 사용으로 경험치를 쌓아 작은 창에 레벨 표시 ([#30](https://github.com/Go-bugi/namaste-world/issues/30)) ([dec08b4](https://github.com/Go-bugi/namaste-world/commit/dec08b4c9a954c2772b68e22fc19d62df58c4504))
+* **recap:** 퇴근하면 세션별 작업과 어려움을 정리한 하루 정리 영상 추가 ([a1972e4](https://github.com/Go-bugi/namaste-world/commit/a1972e4d1f529d6d7ca2dff7d2a5544a0d6cf9bf))
+* **scene:** 노트북과 스탠드가 놓인 새 책상 모델로 교체 ([4c2c153](https://github.com/Go-bugi/namaste-world/commit/4c2c1532bce7d9bca3ed98a1462582d133b3ddde))
+* **scene:** 대기 중 방 안을 걸어 다니고 작업을 마치면 환호하는 캐릭터 추가 ([291d4a4](https://github.com/Go-bugi/namaste-world/commit/291d4a40f90738e744390d05807fc62db814f260))
+* **scene:** 레벨에 따라 책상 모델을 바꾸는 기능과 임시 레벨 선택 버튼 추가 ([22897f0](https://github.com/Go-bugi/namaste-world/commit/22897f0664317810bec59230adf7df4073a7b107))
+* **scene:** 작업 상태에 따라 움직이는 캐릭터와 방 추가 ([e3822a5](https://github.com/Go-bugi/namaste-world/commit/e3822a57a15cab288d4e79b630cc115a5172e26b))
+* **scene:** 작업을 마치면 의자에서 일어나 점프하고 가구가 서서히 사라지게 변경 ([f7de67c](https://github.com/Go-bugi/namaste-world/commit/f7de67c9ff4ec4aecc8fdc96383df53e7730e353))
+* **scene:** 캐릭터와 의자, 책상을 방 크기에 맞게 90%로 축소 ([415512e](https://github.com/Go-bugi/namaste-world/commit/415512e166ce5584cf0dacaa954eea6b110e87fc))
+* **window:** 작은 창을 다른 앱의 전체 화면과 모든 데스크톱 위에 표시하고 모니터가 바뀌면 보이는 곳으로 이동 ([#25](https://github.com/Go-bugi/namaste-world/issues/25)) ([0357c95](https://github.com/Go-bugi/namaste-world/commit/0357c95bb5837cda30e34ad3aa68adee86f5c08c))
+* 레벨에 따라 바뀌는 책상과 방 안을 걸어 다니는 캐릭터 추가 ([0693798](https://github.com/Go-bugi/namaste-world/commit/0693798de69cbd443b047c2f0730a5b5e649e50d))
+* 작업 상태를 보여 주는 방과 캐릭터를 작은 창에 추가 ([#29](https://github.com/Go-bugi/namaste-world/issues/29)) ([5863884](https://github.com/Go-bugi/namaste-world/commit/58638846ccc343adf22e3a08819647bb32a908aa))
+* 퇴근하면 세션별 작업과 어려움을 정리한 하루 정리 영상 추가 ([c96cd54](https://github.com/Go-bugi/namaste-world/commit/c96cd54d4ca02eac196bfa14ad5d5a4be72d9b8d))
+
+
+### Bug Fixes
+
+* **activity:** 사용자가 중단한 Claude 세션도 대기 상태로 표시 ([f9b9781](https://github.com/Go-bugi/namaste-world/commit/f9b978188196708da28c4de623bd93446a3f333c))
+* **scene:** 방 앞쪽 모서리에서 벽이 바닥 옆에 떠 보이던 문제 수정 ([c233a33](https://github.com/Go-bugi/namaste-world/commit/c233a3356ed179435c4c2f8a4da910da73964b3c))
+* **scene:** 작업 전 걸을 때 캐릭터가 떠 보이던 문제 수정 ([4f33948](https://github.com/Go-bugi/namaste-world/commit/4f33948627909e2fa9868abd9bafa1558bdab3c6))
+* **scene:** 작은 창에서 모델 텍스처 조각 경계에 밝은 선이 보이던 문제 수정 ([e1acb6d](https://github.com/Go-bugi/namaste-world/commit/e1acb6de1f87347ae3f32026488e1eb3419d1b55))
+* **scene:** 타이핑하는 손이 노트북 위에 오도록 책상 위치 수정 ([a10739c](https://github.com/Go-bugi/namaste-world/commit/a10739cf6159fcf5977d1dff78ca90030ebe6a50))
+* **scene:** 타이핑하는 손이 노트북을 뚫지 않도록 의자를 키워 캐릭터를 올림 ([b810af7](https://github.com/Go-bugi/namaste-world/commit/b810af70f588ff9e1ff815e089672b76c5b8dcb2))
+
+
+### Performance Improvements
+
+* **scene:** 캐릭터와 가구 모델 파일 용량을 4.7MB에서 2.3MB로 축소 ([75544e6](https://github.com/Go-bugi/namaste-world/commit/75544e6b3240c4c4739607fe934091ef133677d7))
+
+
+### Reverts
+
+* 폴더 구조의 public 항목을 실제 파일에 맞춘 변경 되돌림 ([fb14c5a](https://github.com/Go-bugi/namaste-world/commit/fb14c5aeaac6b61f0f3d7f3cb069226468e11e2f))
+
 ## [0.1.0-alpha.4](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-11-17)
 
 
