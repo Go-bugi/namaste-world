@@ -155,8 +155,11 @@ pub fn beside_rect(display: &Display, anchor: Rect, size: (f64, f64), gap: f64) 
 /// 메뉴 막대(작업 표시줄) 아이콘이 있는 모니터 번호와, 배치 계산 좌표계로 바꾼 아이콘 사각형.
 /// `icon`은 물리 픽셀이고 그 아이콘이 있는 모니터의 배율이 곱해져 있다. `divisors[i]`로 나눈 아이콘의 중심이
 /// `displays[i].bounds` 안에 드는 첫 모니터를 고른다. 논리 좌표계(macOS)면 divisor가 그 모니터 배율이고, 물리 좌표계(Windows)면 1이다.
-/// 어느 모니터에도 들지 않으면 None.
+/// 어느 모니터에도 들지 않거나, 너비나 높이가 0이면(앱을 켠 직후 아직 메뉴 막대에 놓이지 않은 아이콘) None.
 pub fn anchor_display(displays: &[Display], divisors: &[f64], icon: Rect) -> Option<(usize, Rect)> {
+    if icon.width == 0 || icon.height == 0 {
+        return None;
+    }
     displays
         .iter()
         .zip(divisors)
@@ -996,6 +999,19 @@ mod tray_anchor_tests {
         let got = anchor_display(&displays, &[2.0, 1.0], rect(3900, 0, 30, 25));
 
         assert_eq!(got, Some((1, rect(3900, 0, 30, 25))));
+    }
+
+    #[test]
+    fn anchor_of_icon_not_yet_laid_out_is_none() {
+        // 앱을 켠 직후 메뉴 막대에 놓이기 전의 아이콘은 높이가 0이다. 중심이 모니터 안이어도 위치로 쓰지 않는다
+        assert_eq!(
+            anchor_display(&[mac_display()], &[2.0], rect(0, 2000, 68, 0)),
+            None
+        );
+        assert_eq!(
+            anchor_display(&[mac_display()], &[2.0], rect(2400, 0, 0, 68)),
+            None
+        );
     }
 
     #[test]

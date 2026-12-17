@@ -5,6 +5,7 @@ use super::main::{desktop, display_of, place, window_rect};
 use crate::placement::{anchor_display, below_rect, pick_display, top_corner_rect, Rect};
 use crate::platform::LOGICAL_DESKTOP;
 use crate::tray;
+use std::time::{Duration, Instant};
 use tauri::{Manager, WebviewWindow, WebviewWindowBuilder};
 
 /// 시작 설정 창의 label.
@@ -15,6 +16,10 @@ const SIZE: (f64, f64) = (360.0, 600.0);
 const GAP: f64 = 4.0;
 /// 아이콘 위치를 모를 때 메뉴 막대와 화면 오른쪽 가장자리에서 띄우는 논리 여백.
 const MARGIN: f64 = 8.0;
+/// 앱을 켤 때 메뉴 막대 아이콘이 놓이기를 기다리는 최대 시간. 지나면 오른쪽 위에 연다.
+const ICON_WAIT: Duration = Duration::from_secs(2);
+/// 아이콘이 놓였는지 다시 읽는 간격.
+const ICON_POLL: Duration = Duration::from_millis(50);
 
 /// 시작 설정 창을 연다. 작은 창으로 넘어가며 없어졌으면 `tauri.conf.json`의 같은 창 설정으로 다시 만든다.
 /// 다시 만든 창도 앱이 보관한 감지 결과와 이번 실행에서 고른 값으로 시작한다.
@@ -34,6 +39,19 @@ pub fn open(app: &tauri::AppHandle) -> tauri::Result<()> {
         WebviewWindowBuilder::from_config(app, &config)?.build()?;
     }
     show(app)
+}
+
+/// 앱을 켤 때 시작 설정 창을 연다. 아이콘은 만든 직후에 메뉴 막대에 놓이지 않아 위치를 알 수 없으므로,
+/// 아이콘 아래 자리를 알 때까지 `ICON_WAIT` 동안 기다린 뒤 보인다. 아이콘이 없으면 기다리지 않는다.
+pub async fn show_at_startup(app: tauri::AppHandle) {
+    let deadline = Instant::now() + ICON_WAIT;
+    while app.tray_by_id(tray::ID).is_some()
+        && below_icon(&app).is_none()
+        && Instant::now() < deadline
+    {
+        tokio::time::sleep(ICON_POLL).await;
+    }
+    let _ = show(&app);
 }
 
 /// 시작 설정 창을 메뉴 막대 아이콘 아래로 옮긴 뒤 보이고 앞으로 가져온다.

@@ -43,8 +43,8 @@ pub fn run() {
             if let Err(error) = tray::create(app.handle()) {
                 eprintln!("메뉴 막대 아이콘을 만들지 못했습니다: {error}");
             }
-            // 시작 설정 창은 숨긴 채 만들어지므로 메뉴 막대 아이콘 아래로 옮긴 뒤 보인다
-            let _ = window::onboarding::show(app.handle());
+            // 시작 설정 창은 숨긴 채 만들어지므로 메뉴 막대 아이콘이 놓인 뒤 그 아래로 옮겨 보인다
+            tauri::async_runtime::spawn(window::onboarding::show_at_startup(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
