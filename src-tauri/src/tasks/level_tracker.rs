@@ -4,8 +4,7 @@ use crate::level::domain::level::{apply_unless_onboarding, level_of, LevelStatus
 use crate::level::domain::progress::Progress;
 use crate::level::store;
 use crate::platform::NativeFs;
-use crate::state::LevelState;
-use crate::window::ONBOARDING;
+use crate::state::{LevelState, SelectionState};
 use std::path::PathBuf;
 use tauri::{Emitter, Manager};
 use tokio::sync::mpsc;
@@ -40,11 +39,12 @@ async fn run(app: tauri::AppHandle, mut events: mpsc::UnboundedReceiver<HookEven
         let mut changed = None;
         let mut next = Some(first);
         let before = progress.xp_units;
-        // 시작 설정 창이 열려 있는 동안 받은 이벤트는 세지 않는다
-        let onboarding_open = app.get_webview_window(ONBOARDING).is_some();
+        // 이번 실행에서 시작 설정을 처음 마치기 전에 받은 이벤트는 세지 않는다. 작은 창으로 넘어갈 때 고른 값이 보관된다.
+        // 마친 뒤 메뉴 막대 아이콘으로 시작 설정을 다시 열어도 그동안의 이벤트는 센다
+        let setup_pending = app.state::<SelectionState>().get().is_none();
         while let Some(event) = next {
             let (xp_units, status) =
-                apply_unless_onboarding(onboarding_open, progress.xp_units, &event);
+                apply_unless_onboarding(setup_pending, progress.xp_units, &event);
             progress.xp_units = xp_units;
             changed = status.or(changed);
             next = events.try_recv().ok();

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AgentChoice } from './domain/selection';
 import { canRecheck, loginGuide, loginStatusLabel, type LoginState } from './domain/login';
 import StepSection from './StepSection';
+import { loginTone } from './domain/tone';
 
 type Props = {
   readonly choice: AgentChoice;
@@ -28,28 +29,38 @@ function LoginStep({ choice, state, onRecheck }: Props): React.JSX.Element {
     <StepSection
       title="로그인 확인"
       action={
-        <button type="button" disabled={!canRecheck(state)} onClick={onRecheck}>
+        <button
+          type="button"
+          className="onboarding-chip"
+          disabled={!canRecheck(state)}
+          onClick={onRecheck}
+        >
           다시 확인
         </button>
       }
     >
-      <p>{choice.label}</p>
-      {status === undefined ? (
-        <p className="onboarding-status">확인 중…</p>
-      ) : (
-        <p className={status.kind === 'loggedIn' ? 'onboarding-status' : 'onboarding-error'}>
-          {loginStatusLabel(status)}
-        </p>
-      )}
+      <ul className="onboarding-rows">
+        <li className="onboarding-row">
+          <div className="onboarding-row-head">
+            <span className="onboarding-row-title">{choice.label}</span>
+            <span className="onboarding-row-status" data-tone={loginTone(status)}>
+              {status === undefined ? '확인 중…' : loginStatusLabel(status)}
+            </span>
+          </div>
+        </li>
+      </ul>
       {guide && (
         <div className="onboarding-login-guide">
           <p>{guide.where}에서 아래 명령을 실행해 로그인한 뒤 다시 확인을 눌러 주세요.</p>
           <div className="onboarding-command">
             <code>{guide.command}</code>
-            <button type="button" onClick={() => copy(guide.command)}>
-              복사
+            <button
+              type="button"
+              className="onboarding-text-button"
+              onClick={() => copy(guide.command)}
+            >
+              {copied === guide.command ? '복사함' : '복사'}
             </button>
-            {copied === guide.command && <span className="onboarding-status">복사했습니다</span>}
           </div>
         </div>
       )}

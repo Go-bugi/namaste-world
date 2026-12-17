@@ -18,7 +18,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
 # macos-private-api: macOS에서 작은 창의 배경을 투명하게 한다. 켜면 Mac App Store에는 올릴 수 없어 dmg로만 배포한다
-tauri = { version = "2", features = ["macos-private-api"] }
+# tray-icon: 메뉴 막대(Windows는 알림 영역) 아이콘을 누르면 시작 설정 창을 그 아래에 연다
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-opener = "2"
 # serde-json-impl: 훅 이벤트의 원래 입력(serde_json::Value)을 TS 타입으로 내보낸다
 ts-rs = { version = "12", features = ["serde-json-impl"] }

@@ -1,6 +1,8 @@
 import type { HookInstallation } from '@renderer/types/bindings/HookInstallation';
+import StatusRow from './StatusRow';
 import StepSection from './StepSection';
 import { toInstallRows } from './domain/installView';
+import { statusTone } from './domain/tone';
 
 type Props = {
   readonly installation?: HookInstallation;
@@ -14,21 +16,28 @@ function InstallStep({ installation, installing, onReinstall }: Props): React.JS
     <StepSection
       title="훅 설치"
       action={
-        <button type="button" disabled={installing} onClick={onReinstall}>
+        <button
+          type="button"
+          className="onboarding-chip"
+          disabled={installing}
+          onClick={onReinstall}
+        >
           다시 설치
         </button>
       }
     >
       {installing && <p className="onboarding-status">설치 중…</p>}
       {installation && (
-        <ul>
+        <ul className="onboarding-rows">
           {toInstallRows(installation).map((row) => (
-            <li key={row.key}>
-              <span>{row.agentLabel}</span>
-              <span>{row.environmentLabel}</span>
-              <span>{row.statusLabel}</span>
-              {row.detail && <span className="onboarding-detail">{row.detail}</span>}
-            </li>
+            <StatusRow
+              key={row.key}
+              title={row.agentLabel}
+              meta={row.environmentLabel}
+              status={row.statusLabel}
+              tone={statusTone(row.statusLabel)}
+              {...(row.detail === undefined ? {} : { detail: row.detail })}
+            />
           ))}
         </ul>
       )}

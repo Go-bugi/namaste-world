@@ -16,23 +16,34 @@ const STATUS_LABEL: Record<StepStatus, string> = {
 
 type Props = { readonly items: readonly Indicator[] };
 
-/** 단계 표시줄. 단계를 순서대로 보여 주고 지금 단계와 각 단계의 진행 상태를 표시한다. */
+/**
+ * 단계 표시줄. 단계마다 가는 막대 하나를 두고 진행 막대처럼 지금 단계까지만 칠한다.
+ * 뒤 단계의 일이 먼저 끝났어도 칠하지 않는다. 오른쪽에 지금 단계 번호를 적고,
+ * 단계 이름과 진행 상태는 화면 읽기 프로그램에만 읽힌다.
+ */
 function StepIndicator({ items }: Props): React.JSX.Element {
+  const currentIndex = items.findIndex((item) => item.current);
   return (
-    <ol className="onboarding-stepper">
-      {items.map((item, index) => (
-        <li
-          key={item.id}
-          data-status={item.status}
-          aria-current={item.current ? 'step' : undefined}
-        >
-          <span>
-            {index + 1}. {STEP_LABEL[item.id]}
-          </span>
-          <span className="onboarding-status">{STATUS_LABEL[item.status]}</span>
-        </li>
-      ))}
-    </ol>
+    <div className="onboarding-progress">
+      <ol className="onboarding-stepper">
+        {items.map((item, index) => (
+          <li
+            key={item.id}
+            data-reached={index <= currentIndex || undefined}
+            aria-current={item.current ? 'step' : undefined}
+          >
+            <span className="onboarding-sr-only">
+              {STEP_LABEL[item.id]}, {STATUS_LABEL[item.status]}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {currentIndex >= 0 && (
+        <span className="onboarding-progress-count" aria-hidden="true">
+          {currentIndex + 1} / {items.length}
+        </span>
+      )}
+    </div>
   );
 }
 

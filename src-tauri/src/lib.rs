@@ -13,6 +13,7 @@ pub mod recap;
 pub mod shell;
 mod state;
 mod tasks;
+mod tray;
 mod window;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -38,6 +39,12 @@ pub fn run() {
             let level_events = tasks::level_tracker::spawn(app.handle().clone());
             tasks::hook_server::spawn(app.handle().clone(), level_events);
             tasks::display_watch::spawn(app.handle().clone());
+            // 아이콘을 만들지 못해도 시작 설정 창은 메뉴 막대 아래에 열리므로 앱은 계속 띄운다
+            if let Err(error) = tray::create(app.handle()) {
+                eprintln!("메뉴 막대 아이콘을 만들지 못했습니다: {error}");
+            }
+            // 시작 설정 창은 숨긴 채 만들어지므로 메뉴 막대 아이콘 아래로 옮긴 뒤 보인다
+            let _ = window::onboarding::show(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
