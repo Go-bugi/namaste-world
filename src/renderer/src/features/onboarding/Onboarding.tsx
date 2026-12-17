@@ -312,45 +312,49 @@ function Onboarding(): React.JSX.Element {
 
   return (
     <main className="onboarding">
-      <h1>시작 설정</h1>
-      {shellSetup !== undefined && <StepIndicator items={indicators(stepper)} />}
-      {current === 'shell' && hasShellStep && selectedShell !== undefined && (
-        <ShellStep options={shellSetup.options} selected={selectedShell} onPick={pickShell} />
-      )}
-      {current === 'detect' && shellSetup !== undefined && (
-        <DetectionStep
-          detecting={panel.detecting}
-          canRedetect={canRedetect(panel, installing)}
-          onRedetect={redetect}
-          {...(panel.result === undefined
-            ? {}
-            : { result: panel.result, notice: shellEnvNotice(panel.result) })}
-        />
-      )}
-      {current === 'install' && (
-        <InstallStep
-          installing={installing}
-          onReinstall={reinstall}
-          {...(installation === undefined ? {} : { installation })}
-        />
-      )}
-      {current === 'select' && (
-        <SelectStep
-          state={selection}
-          canReload={canReloadModels(selection)}
-          onPickAgent={pickAgent}
-          onPickModel={(value) => dispatchSelection({ type: 'modelPicked', value })}
-          onReload={reloadModels}
-          {...(installFailure === undefined ? {} : { installFailure })}
-        />
-      )}
-      {current === 'login' && selectedChoice !== undefined && (
-        <LoginStep
-          choice={selectedChoice}
-          state={login}
-          onRecheck={() => checkLogin(selectedChoice)}
-        />
-      )}
+      <header className="onboarding-header">
+        <h1>시작 설정</h1>
+        {shellSetup !== undefined && <StepIndicator items={indicators(stepper)} />}
+      </header>
+      <div className="onboarding-body">
+        {current === 'shell' && hasShellStep && selectedShell !== undefined && (
+          <ShellStep options={shellSetup.options} selected={selectedShell} onPick={pickShell} />
+        )}
+        {current === 'detect' && shellSetup !== undefined && (
+          <DetectionStep
+            detecting={panel.detecting}
+            canRedetect={canRedetect(panel, installing)}
+            onRedetect={redetect}
+            {...(panel.result === undefined
+              ? {}
+              : { result: panel.result, notice: shellEnvNotice(panel.result) })}
+          />
+        )}
+        {current === 'install' && (
+          <InstallStep
+            installing={installing}
+            onReinstall={reinstall}
+            {...(installation === undefined ? {} : { installation })}
+          />
+        )}
+        {current === 'select' && (
+          <SelectStep
+            state={selection}
+            canReload={canReloadModels(selection)}
+            onPickAgent={pickAgent}
+            onPickModel={(value) => dispatchSelection({ type: 'modelPicked', value })}
+            onReload={reloadModels}
+            {...(installFailure === undefined ? {} : { installFailure })}
+          />
+        )}
+        {current === 'login' && selectedChoice !== undefined && (
+          <LoginStep
+            choice={selectedChoice}
+            state={login}
+            onRecheck={() => checkLogin(selectedChoice)}
+          />
+        )}
+      </div>
       <StepNav
         canPrev={canPrev}
         canNext={canNext}

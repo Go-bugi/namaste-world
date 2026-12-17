@@ -1,6 +1,8 @@
 import type { Detection } from '@renderer/types/bindings/Detection';
+import StatusRow from './StatusRow';
 import StepSection from './StepSection';
 import { toRows } from './domain/detectionView';
+import { statusTone } from './domain/tone';
 
 type Props = {
   readonly result?: Detection;
@@ -26,22 +28,29 @@ function DetectionStep({
     <StepSection
       title="설치된 에이전트 감지"
       action={
-        <button type="button" disabled={!canRedetect} onClick={onRedetect}>
+        <button
+          type="button"
+          className="onboarding-chip"
+          disabled={!canRedetect}
+          onClick={onRedetect}
+        >
           다시 감지
         </button>
       }
     >
       {detecting && <p className="onboarding-status">확인 중…</p>}
-      {!detecting && notice && <p className="onboarding-error">{notice}</p>}
+      {!detecting && notice && <p className="onboarding-note">{notice}</p>}
       {result && (
-        <ul>
+        <ul className="onboarding-rows">
           {toRows(result).map((row) => (
-            <li key={row.key}>
-              <span>{row.agentLabel}</span>
-              <span>{row.environmentLabel}</span>
-              <span>{row.statusLabel}</span>
-              {row.detail && <span className="onboarding-detail">{row.detail}</span>}
-            </li>
+            <StatusRow
+              key={row.key}
+              title={row.agentLabel}
+              meta={row.environmentLabel}
+              status={row.statusLabel}
+              tone={statusTone(row.statusLabel)}
+              {...(row.detail === undefined ? {} : { detail: row.detail })}
+            />
           ))}
         </ul>
       )}

@@ -13,10 +13,10 @@ function ShellStep({ options, selected, onPick }: Props): React.JSX.Element {
   return (
     <StepSection title="에이전트를 실행할 셸">
       <p className="onboarding-status">터미널에서 에이전트를 쓸 때와 같은 셸을 고르세요.</p>
-      <ul className="onboarding-fields" role="radiogroup" aria-label="셸">
+      <ul className="onboarding-options" role="radiogroup" aria-label="셸">
         {options.map((shell) => (
           <li key={shell}>
-            <label>
+            <label className="onboarding-option">
               <input
                 type="radio"
                 name="shell"
@@ -24,9 +24,11 @@ function ShellStep({ options, selected, onPick }: Props): React.JSX.Element {
                 checked={shell === selected}
                 onChange={() => onPick(shell)}
               />
-              {shellLabel(shell)}
+              <span className="onboarding-option-text">
+                <span className="onboarding-row-title">{shellLabel(shell)}</span>
+                <span className="onboarding-row-detail">{shellDescription(shell)}</span>
+              </span>
             </label>
-            <span className="onboarding-detail">{shellDescription(shell)}</span>
           </li>
         ))}
       </ul>

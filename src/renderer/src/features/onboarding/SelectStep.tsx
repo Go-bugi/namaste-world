@@ -28,8 +28,8 @@ function SelectStep({
     <StepSection
       title="사용할 에이전트와 모델"
       action={
-        <button type="button" disabled={!canReload} onClick={onReload}>
-          모델 목록 다시 불러오기
+        <button type="button" className="onboarding-chip" disabled={!canReload} onClick={onReload}>
+          목록 새로고침
         </button>
       }
     >
@@ -39,8 +39,8 @@ function SelectStep({
         </p>
       ) : (
         <div className="onboarding-fields">
-          <label>
-            에이전트
+          <label className="onboarding-field">
+            <span className="onboarding-field-label">에이전트</span>
             <select
               value={state.selectedKey ?? ''}
               onChange={(event) => onPickAgent(event.target.value)}
@@ -53,10 +53,10 @@ function SelectStep({
               ))}
             </select>
           </label>
-          <label>
-            모델
+          <label className="onboarding-field">
+            <span className="onboarding-field-label">모델</span>
             {models?.status === 'loading' ? (
-              <span className="onboarding-status">불러오는 중…</span>
+              <span className="onboarding-select-placeholder">불러오는 중…</span>
             ) : (
               <select
                 value={state.model ?? ''}
