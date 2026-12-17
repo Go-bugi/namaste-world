@@ -9,14 +9,13 @@ import {
   CHAIR,
   CHAIR_URL,
   CLIPS,
-  DESK_FIT,
   DESK_MODELS,
+  deskPlacement,
   MODEL_URL,
   SEATED_HIPS_Z,
   SEATED_LIFT,
   TYPING_URL,
 } from './buddyLayout';
-import { placeDesk } from './domain/deskLayout';
 import { aimBone } from './pose';
 
 /**
@@ -94,18 +93,19 @@ function Backdrop(): React.JSX.Element {
 
 /** 지금 레벨의 책상. 캐릭터 오른쪽 옆으로 돌려 놓아 얼굴을 가리지 않게 한다. */
 function SideDesk(): React.JSX.Element {
-  const info = DESK_MODELS[useLevelStore(selectShownLevel)];
+  const level = useLevelStore(selectShownLevel);
+  const info = DESK_MODELS[level];
   const desk = useGLTF(info.url);
   // 같은 창의 다른 장면이 원본을 쓰고 있을 수 있어 복제한다
   const model = useMemo(() => desk.scene.clone(), [desk.scene]);
-  const { scale } = placeDesk(info, DESK_FIT);
+  const { scale } = deskPlacement(level);
   return (
     <primitive
       object={model}
-      scale={scale}
+      scale={[...scale]}
       rotation={[0, -Math.PI / 2, 0]}
       // -90° 돌리면 모델의 +z 끝이 캐릭터 쪽(-x)으로 온다
-      position={[DESK_NEAR_X + info.maxZ * scale, -info.minY * scale, 0.1]}
+      position={[DESK_NEAR_X + info.maxZ * scale[2], -info.minY * scale[1], 0.1]}
     />
   );
 }

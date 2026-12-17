@@ -1,5 +1,12 @@
 import type { Level } from '@renderer/shared/lib/level';
-import type { DeskFit, DeskModel } from './domain/deskLayout';
+import {
+  growingSpan,
+  naturalSpan,
+  placeDesk,
+  type DeskFit,
+  type DeskModel,
+  type DeskPlacement,
+} from './domain/deskLayout';
 
 /**
  * 캐릭터, 의자, 책상 모델의 경로와 캐릭터 기준 배치. 작은 창의 방과 하루 정리 영상의 스튜디오가 함께 쓴다.
@@ -53,7 +60,7 @@ export const SEATED_LIFT =
 
 /**
  * 레벨별 책상 모델과 모델에서 잰 값. 모두 노트북이 놓여 있고, 화면이 -z 쪽이라 앉는 쪽이 +z다.
- * 노트북 본체 윗면과 가운데는 본체 윗면처럼 위를 보는 면을 모아 잰 값이다.
+ * 노트북 본체 윗면과 가운데, 상판 폭과 깊이는 위를 보는 면을 모아 잰 값이다. 상판은 그중 가장 넓은 높이의 면이다.
  */
 export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: string }>> = {
   1: {
@@ -65,6 +72,8 @@ export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: str
     maxZ: 0.577,
     laptopTopY: -0.111,
     laptopCenterX: 0.039,
+    topWidth: 1.884,
+    topDepth: 1.149,
   },
   2: {
     url: './models/desk-level2.glb',
@@ -75,6 +84,8 @@ export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: str
     maxZ: 0.478,
     laptopTopY: -0.112,
     laptopCenterX: -0.037,
+    topWidth: 1.68,
+    topDepth: 0.858,
   },
   3: {
     url: './models/desk-level3.glb',
@@ -85,6 +96,8 @@ export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: str
     maxZ: 0.455,
     laptopTopY: -0.093,
     laptopCenterX: -0.012,
+    topWidth: 1.581,
+    topDepth: 0.8,
   },
   4: {
     url: './models/desk-level4.glb',
@@ -95,6 +108,8 @@ export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: str
     maxZ: 0.644,
     laptopTopY: -0.023,
     laptopCenterX: -0.048,
+    topWidth: 1.855,
+    topDepth: 1.235,
   },
   5: {
     url: './models/desk-level5.glb',
@@ -105,6 +120,8 @@ export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: str
     maxZ: 0.485,
     laptopTopY: -0.119,
     laptopCenterX: -0.02,
+    topWidth: 1.711,
+    topDepth: 0.917,
   },
 };
 
@@ -120,3 +137,20 @@ export const DESK_FIT: DeskFit = {
    */
   frontEdgeZ: 0.35,
 };
+
+/**
+ * 레벨이 하나 오를 때마다 책상 상판의 폭과 깊이의 합이 커지는 비율(레벨 1 책상 기준). 레벨 5는 레벨 1의 1.24배이고,
+ * 이보다 키우면 상판 밖으로 튀어나온 물건까지 포함한 레벨 3, 5 책상이 방 폭에 너무 가까워진다.
+ */
+export const DESK_GROWTH = 0.06;
+
+/** 레벨 1 책상을 높이에 맞춰 놓았을 때 상판의 폭과 깊이의 합. 레벨마다 이 값에서 DESK_GROWTH씩 커진다. */
+const BASE_DESK_SPAN = naturalSpan(DESK_MODELS[1], DESK_FIT);
+
+/**
+ * 레벨의 책상 배치(캐릭터 기준). 높이는 노트북이 타이핑하는 손 아래에 오도록 맞추고,
+ * 폭과 깊이는 화면에 보이는 크기가 레벨이 오를수록 일정하게 커지도록 상판의 폭과 깊이의 합으로 맞춘다.
+ */
+export function deskPlacement(level: Level): DeskPlacement {
+  return placeDesk(DESK_MODELS[level], DESK_FIT, growingSpan(BASE_DESK_SPAN, DESK_GROWTH, level));
+}
