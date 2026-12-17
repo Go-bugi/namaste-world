@@ -1,41 +1,70 @@
-import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrthographicCamera, useAnimations, useGLTF } from '@react-three/drei';
 import {
-  AnimationClip,
-  AnimationUtils,
+  LoopOnce,
   MathUtils,
   Quaternion,
   Vector3,
+  type AnimationAction,
+  type AnimationClip,
   type Group,
+  type Material,
+  type Mesh,
   type Object3D,
 } from 'three';
 import { activityOf } from '@renderer/shared/lib/activity';
+import { LEVELS, type Level } from '@renderer/shared/lib/level';
 import { useActivityStore } from '@renderer/stores/activityStore';
+import { selectShownLevel, useLevelStore } from '@renderer/stores/levelStore';
 import {
   CHAIR,
   CHAIR_URL,
   CLIPS,
-  DESK,
-  DESK_URL,
+  DESK_FIT,
+  DESK_MODELS,
   MODEL_URL,
   SEATED_HIPS_Z,
   SEATED_LIFT,
+  TYPING_URL,
 } from './buddyLayout';
+import { placeDesk, seatFor, type DeskPlacement } from './domain/deskLayout';
+import {
+  rotateByHeading,
+  startCheering,
+  startPaused,
+  stepWander,
+  turnToward,
+  type Point,
+  type WanderConfig,
+  type WanderState,
+} from './domain/wander';
+import { useLimitedMipmaps } from './mipmap';
 import { aimBone } from './pose';
 import Room from './Room';
 
+/** 걷다가 멈춰 섰을 때 제자리에서 몸을 들썩이는 클립만 담은 파일. Mixamo의 Orc Idle을 같은 스크립트로 만들었다. */
+const IDLE_URL = './models/buddy-idle.glb';
 /**
- * 서 있는 자세는 두리번거리는 Alert 클립에서 한 프레임만 잘라 쓴다.
- * 2.3초 부근은 엉덩이, 허리, 목, 고개가 모두 정면에 가깝다.
+ * 작업을 마치면 의자에서 일어서는 클립만 담은 파일. Mixamo의 Standing Clap에서 일어서는 부분(0~0.77초)만 잘랐다.
+ * 첫 프레임 엉덩이를 타이핑 클립의 엉덩이를 좌판 높이로 들어 올린 위치(SEATED_HIPS_Y + SEATED_LIFT)에,
+ * 마지막 프레임 높이를 원본의 선 높이에 맞춰 두어(`--range`, `--seat`, `--stand-y` 옵션) 들어 올리지 않고 재생한다.
  */
-const IDLE_SOURCE_CLIP = 'Alert';
-const IDLE_POSE_SECONDS = 2.3;
-const CLIP_FPS = 30;
+const STAND_UP_URL = './models/buddy-stand-up.glb';
+/**
+ * 일어선 뒤 한 번 뛰는 클립만 담은 파일. Mixamo의 Joyful Jump에서 처음 서 있는 부분을 뺀 0.3초부터 잘랐다.
+ * 첫 프레임 엉덩이를 일어서는 클립의 마지막 프레임 위치에 맞춰(`--seat` 옵션) 두 클립을 이어 붙인다.
+ */
+const JUMP_URL = './models/buddy-jump.glb';
+/** 작업을 마친 뒤 이 시각(초)이 지나면 의자와 책상이 투명해지기 시작한다. 다 일어선 뒤라 뛰는 전신이 보인다. */
+const HIDE_FURNITURE_SECONDS = 0.7;
+/** 의자와 책상이 나타나고 사라지는 빠르기. 클수록 빨리 바뀌고, 6이면 0.5초쯤 걸린다. */
+const FURNITURE_FADE_DAMPING = 6;
+/** 이 불투명도보다 옅으면 그림자를 드리우지 않는다. 거의 사라진 가구의 그림자만 남지 않게 한다. */
+const FURNITURE_SHADOW_OPACITY = 0.5;
 
-/** 서 있을 때 숨 쉬듯 몸이 오르내리는 폭(키 대비 비율)과 빠르기(라디안/초). */
-const BREATH_AMPLITUDE = 0.012;
-const BREATH_SPEED = 2.2;
+/** three.js가 엉덩이 위치 트랙에 붙이는 이름. */
+const HIPS_POSITION_TRACK = 'mixamorigHips.position';
 
 /**
  * 사용자 대답을 기다릴 때 덮어쓰는 뼈. Meshy가 내보낸 Mixamo 뼈 이름에서 three.js가 `:`를 뺀 이름이다.
@@ -102,12 +131,6 @@ function applyRaiseHand(
   if (bones.head) aimBone(bones.head, FACE_FORWARD, cameraDir, weight);
 }
 
-/** source에서 seconds 시점의 자세 한 프레임만 담은 클립을 만든다. 반복 재생하면 그 자세로 멈춰 있다. */
-function poseClip(source: AnimationClip, name: string, seconds: number): AnimationClip {
-  const frame = Math.round(seconds * CLIP_FPS);
-  return AnimationUtils.subclip(source, name, frame, frame + 1, CLIP_FPS);
-}
-
 /**
  * 방을 돌린 각도. -45° 돌려 두 벽이 만나는 모서리가 화면 안쪽 가운데에 오게 한다.
  * 캐릭터와 가구도 같은 그룹에 넣어, 캐릭터는 방의 +z(화면 왼쪽 앞)를 본다.
@@ -118,7 +141,7 @@ const ROOM_ROTATION_Y = -Math.PI / 4;
 const ROOM_SIZE = 2.3;
 
 /** 방 크기에 대한 캐릭터 크기. 의자와 책상도 같은 비율로 줄여 캐릭터와 맞춘 배치를 유지한다. */
-const BUDDY_SCALE = 1.05;
+const BUDDY_SCALE = 0.945;
 
 /** 바닥 높이. 모델은 발이 y=0이고 키가 1.7이라 이만큼 내려 화면 가운데쯤에 둔다. */
 const FLOOR_Y = -0.75;
@@ -146,8 +169,27 @@ const VIEW_SIZE = 4.0;
 /** 클립을 바꿀 때 겹쳐 넘어가는 시간(초). */
 const FADE_SECONDS = 0.4;
 
-/** 캐릭터가 의자 높이로 오르내리는 속도. 클수록 빨리 따라간다. */
-const LIFT_DAMPING = 8;
+/** 한 번만 재생하고 마지막 자세에서 멈추게 한다. 일어서기와 점프 클립은 선 자세로 끝나 그 자세로 남는다. */
+function playOnce(action: AnimationAction): void {
+  action.setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+}
+
+/** 클립의 엉덩이 위치 트랙에서 바닥 위 위치(x, z)를 읽는다. which가 mean이면 모든 프레임의 평균이다. */
+function hipsPoint(clip: AnimationClip | undefined, which: 'last' | 'mean'): Point {
+  const values = clip?.tracks.find((track) => track.name === HIPS_POSITION_TRACK)?.values;
+  if (!values || values.length < 3) return { x: 0, z: 0 };
+  const count = values.length / 3;
+  if (which === 'last')
+    return { x: values[values.length - 3] ?? 0, z: values[values.length - 1] ?? 0 };
+  let x = 0;
+  let z = 0;
+  for (let i = 0; i < count; i++) {
+    x += values[i * 3] ?? 0;
+    z += values[i * 3 + 2] ?? 0;
+  }
+  return { x: x / count, z: z / count };
+}
 
 /** 모델의 모든 메시가 그림자를 드리우게 한다. */
 function useCastShadow(object: Object3D): void {
@@ -157,6 +199,42 @@ function useCastShadow(object: Object3D): void {
     });
   }, [object]);
 }
+
+/** 메시들의 재질 불투명도를 opacity로 바꾼다. 완전히 불투명할 때는 투명 처리를 꺼 다른 물체와 그리는 순서가 섞이지 않게 한다. */
+function applyOpacity(meshes: readonly Mesh[], opacity: number): void {
+  const transparent = opacity < 1;
+  for (const mesh of meshes) {
+    mesh.castShadow = opacity >= FURNITURE_SHADOW_OPACITY;
+    const materials: readonly Material[] = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material];
+    for (const material of materials) {
+      material.opacity = opacity;
+      if (material.transparent !== transparent) {
+        material.transparent = transparent;
+        material.needsUpdate = true;
+      }
+    }
+  }
+}
+
+/** object의 모든 재질 불투명도를 매 프레임 opacity.current에 맞춘다. */
+function useFade(object: Object3D, opacity: RefObject<number>): void {
+  const meshes = useRef<readonly Mesh[]>([]);
+  useEffect(() => {
+    const found: Mesh[] = [];
+    object.traverse((child) => {
+      if ((child as Mesh).isMesh) found.push(child as Mesh);
+    });
+    meshes.current = found;
+  }, [object]);
+  useFrame(() => applyOpacity(meshes.current, opacity.current));
+}
+
+type FurnitureProps = {
+  /** 0이면 보이지 않고 1이면 불투명하다. 캐릭터가 매 프레임 바꾼다. */
+  readonly opacity: RefObject<number>;
+};
 
 /** 아이소메트릭 카메라. 창 크기가 바뀌어도 VIEW_SIZE만큼이 창의 짧은 변에 들어오게 확대 배율을 맞춘다. */
 function CameraRig(): React.JSX.Element {
@@ -180,38 +258,105 @@ const WALL_GAP = 0.08;
 /** 책상 바깥 모서리와 벽이 없는 바닥 끝 사이 틈. */
 const EDGE_GAP = 0.04;
 
+/** 레벨 1 책상의 의자 자리 기준 배치. 캐릭터 세트의 방 안 위치를 이 책상에 맞춘다. */
+const LEVEL1_DESK = placeDesk(DESK_MODELS[1], DESK_FIT);
+
 /**
- * 캐릭터 세트(캐릭터, 의자, 책상)의 방 안 위치. 책상 왼쪽 끝은 왼쪽 벽(x=-ROOM_SIZE/2)에 붙이고,
- * 책상 바깥 모서리는 벽이 없는 바닥 끝(z=ROOM_SIZE/2) 바로 앞에 오게 한다.
- * 책상은 180° 돌아 있어 왼쪽 끝이 캐릭터 기준 DESK.offsetX - halfWidth, 바깥 모서리가 frontEdgeZ + 깊이에 있다.
+ * 캐릭터 세트(캐릭터, 의자, 책상)의 방 안 위치. 레벨 1 책상의 왼쪽 끝은 왼쪽 벽(x=-ROOM_SIZE/2)에 붙이고,
+ * 바깥 모서리는 벽이 없는 바닥 끝(z=ROOM_SIZE/2) 바로 앞에 오게 한다.
  */
-const BUDDY_ROOM_X =
-  -ROOM_SIZE / 2 + (DESK.halfWidth * DESK.scale - DESK.offsetX) * BUDDY_SCALE + WALL_GAP;
-const BUDDY_ROOM_Z =
-  ROOM_SIZE / 2 - (DESK.frontEdgeZ + 2 * DESK.halfDepth * DESK.scale) * BUDDY_SCALE - EDGE_GAP;
+const BUDDY_ROOM_X = -ROOM_SIZE / 2 + WALL_GAP - LEVEL1_DESK.leftX * BUDDY_SCALE;
+const BUDDY_ROOM_Z = ROOM_SIZE / 2 - EDGE_GAP - LEVEL1_DESK.farZ * BUDDY_SCALE;
+
+/**
+ * 돌아다닐 때 벽(걸레받이 포함)과 벽 없는 바닥 끝에서 떨어지는 거리(방 단위).
+ * 벽 쪽은 걸을 때 흔드는 팔과 몸을 돌리는 동안 나아가는 거리까지 벽에 닿지 않도록 더 띄운다.
+ */
+const WANDER_WALL_MARGIN = 0.5;
+const WANDER_EDGE_MARGIN = 0.25;
+
+/** 방 좌표를 캐릭터 세트 그룹(BUDDY_ROOM에 있고 BUDDY_SCALE로 키운 그룹)의 좌표로 바꾼다. */
+const toBuddyX = (roomX: number): number => (roomX - BUDDY_ROOM_X) / BUDDY_SCALE;
+const toBuddyZ = (roomZ: number): number => (roomZ - BUDDY_ROOM_Z) / BUDDY_SCALE;
+
+/**
+ * 대기할 때 돌아다니는 설정. 범위는 캐릭터 세트 그룹 좌표다. 벽은 x=-ROOM_SIZE/2, z=-ROOM_SIZE/2에 있고
+ * +x, +z 쪽은 바닥 끝이다. 걷는 속도는 Walking 클립에서 바닥에 닿은 발이 뒤로 가는 빠르기(약 0.57)에 맞춘다.
+ */
+const WANDER: WanderConfig = {
+  bounds: {
+    minX: toBuddyX(-ROOM_SIZE / 2 + WANDER_WALL_MARGIN),
+    maxX: toBuddyX(ROOM_SIZE / 2 - WANDER_EDGE_MARGIN),
+    minZ: toBuddyZ(-ROOM_SIZE / 2 + WANDER_WALL_MARGIN),
+    maxZ: toBuddyZ(ROOM_SIZE / 2 - WANDER_EDGE_MARGIN),
+  },
+  walkSpeed: 0.55,
+  turnRate: 6,
+  pauseSeconds: { min: 1.5, max: 3.5 },
+  minDistance: 0.6,
+  turnInPlaceAngle: Math.PI / 6,
+};
+
+/** 작업을 시작하면 의자 자리로 돌아가는 빠르기. */
+const SEAT_DAMPING = 6;
+
+type DeskLayout = {
+  readonly url: string;
+  /** 의자 자리 기준 책상 배치. */
+  readonly desk: DeskPlacement;
+  /** 캐릭터 세트 그룹 좌표의 의자 자리. 레벨 1은 원점이다. */
+  readonly seat: Point;
+};
+
+/**
+ * 레벨의 책상과 의자 자리. 책상 크기가 달라도 왼쪽 끝과 바깥 모서리는 레벨 1 책상과 같은 벽과 바닥 끝에 붙이고,
+ * 의자와 캐릭터가 책상을 따라 옮겨 간다.
+ */
+function deskLayout(level: Level): DeskLayout {
+  const desk = placeDesk(DESK_MODELS[level], DESK_FIT);
+  return {
+    url: DESK_MODELS[level].url,
+    desk,
+    seat: seatFor(desk, LEVEL1_DESK.leftX, LEVEL1_DESK.farZ),
+  };
+}
+
+const DESKS: Readonly<Record<Level, DeskLayout>> = {
+  1: deskLayout(1),
+  2: deskLayout(2),
+  3: deskLayout(3),
+  4: deskLayout(4),
+  5: deskLayout(5),
+};
+
+/** 지금 레벨의 의자 자리. useFrame에서 리렌더 없이 읽는다. */
+const currentSeat = (): Point => DESKS[selectShownLevel(useLevelStore.getState())].seat;
+
+type DeskProps = FurnitureProps & {
+  readonly url: string;
+  readonly placement: DeskPlacement;
+};
 
 /** 책상. 바닥이 y=0에 닿고 앞 모서리가 캐릭터 무릎 앞에 오도록 옮긴다. */
-function Desk(): React.JSX.Element {
-  const { scene } = useGLTF(DESK_URL);
-  useCastShadow(scene);
+function Desk({ url, placement, opacity }: DeskProps): React.JSX.Element {
+  const { scene } = useGLTF(url);
+  useLimitedMipmaps(scene);
+  useFade(scene, opacity);
   return (
     <primitive
       object={scene}
-      scale={DESK.scale}
+      scale={placement.scale}
       rotation={[0, Math.PI, 0]}
-      position={[
-        DESK.offsetX,
-        DESK.floorY * DESK.scale,
-        DESK.frontEdgeZ + DESK.halfDepth * DESK.scale,
-      ]}
+      position={[...placement.position]}
     />
   );
 }
 
 /** 의자. 바닥이 y=0에 닿고 좌판 가운데가 캐릭터 엉덩이 아래에 오도록 옮긴다. */
-function Chair(): React.JSX.Element {
+function Chair({ opacity }: FurnitureProps): React.JSX.Element {
   const { scene } = useGLTF(CHAIR_URL);
-  useCastShadow(scene);
+  useLimitedMipmaps(scene);
+  useFade(scene, opacity);
   return (
     <primitive
       object={scene}
@@ -267,23 +412,49 @@ type BuddyProps = {
 };
 
 /**
- * 캐릭터. 작업 중이면 의자에 앉는 클립을 반복하고, 사용자 대답을 기다리면 앉은 채로 손을 들고 정면을 본다.
- * 아니면 가만히 서서 숨만 쉰다.
+ * 캐릭터. 작업 중이면 의자에 앉아 타이핑하는 클립을 반복하고, 사용자 대답을 기다리면 앉은 채로 손을 들고 정면을 본다.
+ * 작업을 마치면 의자에서 일어나 한 번 뛰고, 그다음부터 방 안을 걸어 다니다가 잠깐 멈춰 서서 몸을 들썩이기를 번갈아 한다. 작업을 시작하면 의자 자리로 돌아간다.
  */
 function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
   const { scene, animations } = useGLTF(MODEL_URL);
-  const clips = useMemo(() => {
-    const source = animations.find((clip) => clip.name === IDLE_SOURCE_CLIP);
-    return source ? [...animations, poseClip(source, CLIPS.idle, IDLE_POSE_SECONDS)] : animations;
-  }, [animations]);
+  useLimitedMipmaps(scene);
+  const { animations: typingClips } = useGLTF(TYPING_URL);
+  const { animations: idleClips } = useGLTF(IDLE_URL);
+  const { animations: standUpClips } = useGLTF(STAND_UP_URL);
+  const { animations: jumpClips } = useGLTF(JUMP_URL);
+  const clips = useMemo(
+    () => [...animations, ...idleClips, ...typingClips, ...standUpClips, ...jumpClips],
+    [animations, idleClips, typingClips, standUpClips, jumpClips],
+  );
   const { actions } = useAnimations(clips, scene);
   const activity = useActivityStore((s) => activityOf(s.sessions));
   const working = activity !== 'idle';
   const waiting = activity === 'waiting';
+  const layout = useLevelStore((s) => DESKS[selectShownLevel(s)]);
   const body = useRef<Group>(null);
   const head = useRef<Object3D>(null);
   const raiseBones = useRef<RaiseBones>({});
   const raiseWeight = useRef(0);
+  const wander = useRef<WanderState>(startPaused(currentSeat(), 0, WANDER, Math.random));
+  const playing = useRef<string | undefined>(undefined);
+  const wasWorking = useRef(working);
+  // 의자와 책상의 불투명도. 매 프레임 바뀌므로 ref로 두고, 그릴지 말지만 상태로 둔다
+  const furnitureOpacity = useRef(0);
+  const [showFurniture, setShowFurniture] = useState(false);
+  const cheer = useMemo(() => {
+    const find = (name: string): AnimationClip | undefined => clips.find((c) => c.name === name);
+    const standUpSeconds = find(CLIPS.standUp)?.duration ?? 0;
+    const end = hipsPoint(find(CLIPS.jump), 'last');
+    const walk = hipsPoint(find(CLIPS.walk), 'mean');
+    // 일어서며 엉덩이가 앞으로 나간다. 점프가 끝난 뒤 걷기 클립의 엉덩이 자리에서 이어 가려면 몸을 이만큼 옮겨야 한다
+    return {
+      standUpSeconds,
+      seconds: standUpSeconds + (find(CLIPS.jump)?.duration ?? 0),
+      shift: { x: end.x - walk.x, z: end.z - walk.z },
+    };
+  }, [clips]);
+  // 일어서기 시작할 때 몸 방향으로 돌린 cheer.shift. 일어서고 뛰는 동안 몸은 이만큼 뒤(의자 자리)에 둔다
+  const cheerShift = useRef<Point>({ x: 0, z: 0 });
   useCastShadow(scene);
 
   useEffect(() => {
@@ -296,15 +467,6 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
     };
   }, [scene]);
 
-  useEffect(() => {
-    const action = actions[working ? CLIPS.working : CLIPS.idle];
-    action?.reset().fadeIn(FADE_SECONDS).play();
-    return () => {
-      action?.fadeOut(FADE_SECONDS);
-    };
-  }, [actions, working]);
-
-  // 클립이 바뀌는 동안 캐릭터도 좌판 높이로 부드럽게 오르내린다. 서 있을 때는 발을 기준으로 살짝 늘었다 줄어 숨 쉬는 것처럼 보인다
   useFrame(({ clock, camera, size }, delta) => {
     if (head.current) {
       // 머리 위 점을 화면 픽셀 좌표로 바꿔 넘긴다
@@ -312,11 +474,78 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
       onHeadMove(((bubblePoint.x + 1) / 2) * size.width, ((1 - bubblePoint.y) / 2) * size.height);
     }
     if (!body.current) return;
-    const target = working ? SEATED_LIFT : 0;
-    body.current.position.y = MathUtils.damp(body.current.position.y, target, LIFT_DAMPING, delta);
-    body.current.scale.y = working
-      ? 1
-      : 1 + BREATH_AMPLITUDE * Math.sin(clock.elapsedTime * BREATH_SPEED);
+    const b = body.current;
+    if (wasWorking.current && !working) {
+      // 작업을 마친 그 자리(의자)에서 일어나 한 번 뛴다. 다 뛰면 선 자리에서 걷기 시작한다
+      cheerShift.current = rotateByHeading(cheer.shift, b.rotation.y);
+      wander.current = startCheering(
+        { x: b.position.x + cheerShift.current.x, z: b.position.z + cheerShift.current.z },
+        b.rotation.y,
+        cheer.seconds,
+      );
+    }
+    wasWorking.current = working;
+    const w = wander.current;
+    const cheerElapsed = w.mode === 'cheering' ? cheer.seconds - w.remaining : Infinity;
+    // 작업 중이거나 다 일어서기 전까지는 의자와 책상이 서서히 나타나고, 그 뒤로는 서서히 사라진다
+    const furnitureTarget = working || cheerElapsed < HIDE_FURNITURE_SECONDS ? 1 : 0;
+    furnitureOpacity.current = MathUtils.damp(
+      furnitureOpacity.current,
+      furnitureTarget,
+      FURNITURE_FADE_DAMPING,
+      delta,
+    );
+    if (furnitureTarget === 0 && furnitureOpacity.current < 0.01) furnitureOpacity.current = 0;
+    const isFurnitureShown = furnitureTarget === 1 || furnitureOpacity.current > 0;
+    if (isFurnitureShown !== showFurniture) setShowFurniture(isFurnitureShown);
+
+    // 클립을 섞는 비율대로 몸을 옮겨, 클립이 바뀌는 동안 엉덩이가 튀지 않게 한다.
+    // 타이핑 클립은 엉덩이가 좌판보다 낮아 SEATED_LIFT만큼 들어 올리고, 타이핑, 일어서기, 점프 클립은 의자 자리 기준이다
+    // 한 번도 재생하지 않은 클립도 getEffectiveWeight()가 1이라, mixer가 돌리는 클립만 센다
+    const weightOf = (name: string): number => {
+      const action = actions[name];
+      return action?.isScheduled() ? action.getEffectiveWeight() : 0;
+    };
+    const typingWeight = weightOf(CLIPS.working);
+    const seatWeight = typingWeight + weightOf(CLIPS.standUp) + weightOf(CLIPS.jump);
+    b.position.y = SEATED_LIFT * typingWeight;
+
+    if (working) {
+      // 의자 자리로 돌아가 정면을 본다. 작업이 끝나면 그 자리에서 일어나 뛴 뒤 걷기 시작한다
+      const seat = currentSeat();
+      b.position.x = MathUtils.damp(b.position.x, seat.x, SEAT_DAMPING, delta);
+      b.position.z = MathUtils.damp(b.position.z, seat.z, SEAT_DAMPING, delta);
+      b.rotation.y = turnToward(b.rotation.y, 0, SEAT_DAMPING, delta);
+      wander.current = startPaused(
+        { x: b.position.x, z: b.position.z },
+        b.rotation.y,
+        WANDER,
+        Math.random,
+      );
+    } else {
+      wander.current = stepWander(wander.current, delta, WANDER, Math.random);
+      b.position.x = wander.current.position.x - cheerShift.current.x * seatWeight;
+      b.position.z = wander.current.position.z - cheerShift.current.z * seatWeight;
+      b.rotation.y = wander.current.heading;
+    }
+
+    const mode = wander.current.mode;
+    const clip = working
+      ? CLIPS.working
+      : mode === 'cheering'
+        ? cheerElapsed < cheer.standUpSeconds
+          ? CLIPS.standUp
+          : CLIPS.jump
+        : mode === 'walking'
+          ? CLIPS.walk
+          : CLIPS.stand;
+    const next = actions[clip];
+    if (clip !== playing.current && next) {
+      if (playing.current) actions[playing.current]?.fadeOut(FADE_SECONDS);
+      if (clip === CLIPS.standUp || clip === CLIPS.jump) playOnce(next);
+      next.reset().fadeIn(FADE_SECONDS).play();
+      playing.current = clip;
+    }
 
     // 애니메이션이 뼈를 움직인 뒤(useAnimations의 useFrame이 먼저 돈다) 손 든 자세를 덮어쓴다
     raiseWeight.current = MathUtils.damp(
@@ -327,7 +556,7 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
     );
     if (raiseWeight.current > 0.001) {
       camera.getWorldDirection(toCamera).negate();
-      body.current.getWorldQuaternion(bodyWorld);
+      b.getWorldQuaternion(bodyWorld);
       bodyLeft.set(1, 0, 0).applyQuaternion(bodyWorld);
       applyRaiseHand(
         raiseBones.current,
@@ -342,11 +571,13 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
   // 정면 대신 비스듬히 서도록 y축으로 돌린다
   return (
     <group position={[BUDDY_ROOM_X, 0, BUDDY_ROOM_Z]} scale={BUDDY_SCALE}>
-      {working && (
+      {showFurniture && (
         // 의자를 불러오는 동안 캐릭터까지 사라지지 않게 따로 감싼다
         <Suspense fallback={null}>
-          <Chair />
-          <Desk />
+          <group position={[layout.seat.x, 0, layout.seat.z]}>
+            <Chair opacity={furnitureOpacity} />
+            <Desk url={layout.url} placement={layout.desk} opacity={furnitureOpacity} />
+          </group>
         </Suspense>
       )}
       <group ref={body}>
@@ -358,8 +589,11 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
 }
 
 useGLTF.preload(MODEL_URL);
+useGLTF.preload(TYPING_URL);
+useGLTF.preload(IDLE_URL);
 useGLTF.preload(CHAIR_URL);
-useGLTF.preload(DESK_URL);
+// 레벨이 바뀔 때 책상을 불러오느라 의자까지 잠깐 사라지지 않게 모든 레벨의 책상을 미리 받는다
+for (const level of LEVELS) useGLTF.preload(DESK_MODELS[level].url);
 
 /** 작은 창의 3D. 방 바깥은 배경을 그리지 않아 창 뒤의 화면이 비쳐 보인다. */
 function BuddyScene(): React.JSX.Element {

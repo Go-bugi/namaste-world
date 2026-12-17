@@ -3,17 +3,20 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { PerspectiveCamera, useAnimations, useGLTF } from '@react-three/drei';
 import { Vector3, type Object3D, type PerspectiveCamera as Camera } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { selectShownLevel, useLevelStore } from '@renderer/stores/levelStore';
 import { useRecapStageStore } from '@renderer/stores/recapStageStore';
 import {
   CHAIR,
   CHAIR_URL,
   CLIPS,
-  DESK,
-  DESK_URL,
+  DESK_FIT,
+  DESK_MODELS,
   MODEL_URL,
   SEATED_HIPS_Z,
   SEATED_LIFT,
+  TYPING_URL,
 } from './buddyLayout';
+import { placeDesk } from './domain/deskLayout';
 import { aimBone } from './pose';
 
 /**
@@ -36,6 +39,9 @@ const FACE_ABOVE_HEAD_BONE = 0.22;
 /** Mixamo 머리는 로컬 +Z가 얼굴 앞이다. */
 const FACE_FORWARD = new Vector3(0, 0, 1);
 const WORLD_UP = new Vector3(0, 1, 0);
+
+/** 캐릭터 옆에 돌려 놓은 책상에서 캐릭터 쪽 모서리의 x. 의자 오른쪽 끝에서 조금 띄워, 책상 깊이가 레벨마다 달라도 의자와 겹치지 않는다. */
+const DESK_NEAR_X = CHAIR.halfWidth * CHAIR.scale + 0.03;
 
 /** 말할 때 고개를 까딱이는 폭과 빠르기(라디안/초). */
 const NOD_AMPLITUDE = 0.1;
@@ -86,7 +92,25 @@ function Backdrop(): React.JSX.Element {
   );
 }
 
-/** 앉은 캐릭터와 의자, 책상. 작은 창의 방과 같은 모델을 복제해 쓴다. */
+/** 지금 레벨의 책상. 캐릭터 오른쪽 옆으로 돌려 놓아 얼굴을 가리지 않게 한다. */
+function SideDesk(): React.JSX.Element {
+  const info = DESK_MODELS[useLevelStore(selectShownLevel)];
+  const desk = useGLTF(info.url);
+  // 같은 창의 다른 장면이 원본을 쓰고 있을 수 있어 복제한다
+  const model = useMemo(() => desk.scene.clone(), [desk.scene]);
+  const { scale } = placeDesk(info, DESK_FIT);
+  return (
+    <primitive
+      object={model}
+      scale={scale}
+      rotation={[0, -Math.PI / 2, 0]}
+      // -90° 돌리면 모델의 +z 끝이 캐릭터 쪽(-x)으로 온다
+      position={[DESK_NEAR_X + info.maxZ * scale, -info.minY * scale, 0.1]}
+    />
+  );
+}
+
+/** 앉은 캐릭터와 의자, 지금 레벨의 책상. 작은 창의 방과 같은 모델을 복제해 쓴다. */
 function SeatedBuddy({
   camera,
   framing,
@@ -95,13 +119,12 @@ function SeatedBuddy({
   readonly framing: StudioFraming;
 }): React.JSX.Element {
   const buddy = useGLTF(MODEL_URL);
+  const { animations: typingClips } = useGLTF(TYPING_URL);
   const chair = useGLTF(CHAIR_URL);
-  const desk = useGLTF(DESK_URL);
   // 같은 창의 다른 장면이 원본을 쓰고 있을 수 있어 복제한다. 뼈가 있는 모델은 SkeletonUtils로 복제해야 한다
   const model = useMemo(() => cloneSkinned(buddy.scene), [buddy.scene]);
   const chairModel = useMemo(() => chair.scene.clone(), [chair.scene]);
-  const deskModel = useMemo(() => desk.scene.clone(), [desk.scene]);
-  const { actions } = useAnimations(buddy.animations, model);
+  const { actions } = useAnimations(typingClips, model);
   const bones = useRef<{ head?: Object3D; neck?: Object3D }>({});
   const target = useRef<Vector3 | undefined>(undefined);
 
@@ -152,13 +175,10 @@ function SeatedBuddy({
         scale={CHAIR.scale}
         position={[0, CHAIR.floorY * CHAIR.scale, SEATED_HIPS_Z - CHAIR.seatCenterZ * CHAIR.scale]}
       />
-      {/* 책상은 캐릭터 오른쪽 옆으로 돌려 놓아 얼굴을 가리지 않게 한다 */}
-      <primitive
-        object={deskModel}
-        scale={DESK.scale}
-        rotation={[0, -Math.PI / 2, 0]}
-        position={[0.75, DESK.floorY * DESK.scale, 0.1]}
-      />
+      {/* 레벨이 바뀌어 새 책상을 불러오는 동안 캐릭터와 의자까지 사라지지 않게 따로 감싼다 */}
+      <Suspense fallback={null}>
+        <SideDesk />
+      </Suspense>
       <group position={[0, SEATED_LIFT, 0]}>
         <primitive object={model} />
       </group>

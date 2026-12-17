@@ -50,6 +50,7 @@ pnpm build:mac        # dmg 패키징. build:win은 nsis 설치 파일, build:wi
 - **앱 버전은 `package.json` 하나에서 옵니다.** `tauri.conf.json`의 `version`이 `"../package.json"`을 가리킵니다. `Cargo.toml`의 `version`은 `0.0.0`으로 고정하고 올리지 않습니다. 올리면 브랜치마다 값이 달라져 back-merge 때 `Cargo.toml`, `Cargo.lock`이 충돌합니다.
 - 렌더러 의존성은 Vite가 번들하므로 지금처럼 `devDependencies`에 추가합니다. Rust 의존성은 `src-tauri/Cargo.toml`에 추가하고 `Cargo.lock`도 커밋합니다(CI가 `--locked`로 검사).
 - 기획 문서는 `design/`에 둡니다.
+- 개발할 때 직접 돌리는 Node 스크립트는 `scripts/`에 둡니다. 앱 빌드에는 들어가지 않습니다. 캐릭터에 Mixamo 애니메이션을 더할 때는 앱에서 FBX를 읽지 않고, `scripts/retarget-mixamo.mjs`로 `buddy.glb` 뼈대에 맞춘 glb를 만들어 `public/models/`에 넣습니다. 사용법은 그 파일 첫 주석에 있습니다.
 
 ## 폴더 구조
 
@@ -57,7 +58,7 @@ pnpm build:mac        # dmg 패키징. build:win은 nsis 설치 파일, build:wi
 
 ```
 src/renderer/
-  index.html            # main 창 진입 HTML. 창이 늘면 <창 이름>.html을 추가
+  index.html            # main 창 진입 HTML. onboarding.html, recap.html처럼 창마다 <창 이름>.html을 둠
   public/               # 웹뷰가 URL로 읽는 정적 파일 (models/, draco/, hdr/, sounds/)
   src/
     windows/<창 이름>/   # 창별 진입점(main.tsx, App.tsx). 화면 조립만 함
@@ -70,7 +71,7 @@ src/renderer/
       ipc.ts            # 이벤트 이름 상수
       bindings/         # ts-rs가 Rust 타입에서 만든 TS 타입. 직접 고치지 않음
     shared/             # 두 기능 이상이 쓰는 코드 (ui/, lib/)
-    dev/                # 개발 전용 코드 (leva-stub 등)
+    dev/                # 개발 전용 코드 (leva-stub, 레벨별 책상을 미리 보는 LevelPicker 등)
     assets/             # import해서 번들에 넣는 CSS, 작은 이미지
 
 src-tauri/
@@ -84,6 +85,7 @@ src-tauri/
     tasks/              # 계속 도는 백그라운드 작업. setup에서 띄움
     window/<창 이름>.rs  # 그 창을 만들고 띄우는 코드, 이벤트 처리와 설정. 할 일이 없으면 만들지 않음
     platform/           # OS별 코드 (macos.rs, windows.rs)와 로직 모듈 trait의 OS 구현 (fs.rs)
+    placement.rs        # 창 배치 계산(IO 없는 순수 함수, Tauri 없이 테스트)
     tray.rs
     ai/, db/ …          # 앱 로직 모듈
       domain/           # 그 모듈의 순수 로직(core). IO가 섞인 모듈에만 만듦
@@ -127,7 +129,7 @@ renderer와 주고받는 타입은 Rust에 정의하고 [ts-rs](https://github.c
 
 ### 창 추가하기
 
-창을 하나 추가할 때는 아래 다섯 곳을 함께 고칩니다. 앱을 켜면 바로 여는 창은 `tauri.conf.json`의 `app.windows`에 선언하고, 실행 중에 여는 창은 `window/<창 이름>.rs`에서 `WebviewWindowBuilder`로 만듭니다(작은 창 `main`). OS별 창 동작은 `platform/`에 둡니다.
+창을 하나 추가할 때는 아래 다섯 곳을 함께 고칩니다. 앱을 켜면 바로 여는 창은 `tauri.conf.json`의 `app.windows`에 선언하고, 실행 중에 여는 창은 `window/<창 이름>.rs`에서 `WebviewWindowBuilder`로 만듭니다(작은 창 `main`, 영상 창 `recap`). OS별 창 동작은 `platform/`에 둡니다.
 
 | 위치                        | 추가할 것                                                                 |
 | --------------------------- | ------------------------------------------------------------------------- |
