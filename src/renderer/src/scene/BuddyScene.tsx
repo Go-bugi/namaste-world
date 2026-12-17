@@ -21,14 +21,14 @@ import {
   CHAIR,
   CHAIR_URL,
   CLIPS,
-  DESK_FIT,
   DESK_MODELS,
+  deskPlacement,
   MODEL_URL,
   SEATED_HIPS_Z,
   SEATED_LIFT,
   TYPING_URL,
 } from './buddyLayout';
-import { placeDesk, seatFor, type DeskPlacement } from './domain/deskLayout';
+import { seatFor, type DeskPlacement } from './domain/deskLayout';
 import {
   rotateByHeading,
   startCheering,
@@ -259,7 +259,7 @@ const WALL_GAP = 0.08;
 const EDGE_GAP = 0.04;
 
 /** 레벨 1 책상의 의자 자리 기준 배치. 캐릭터 세트의 방 안 위치를 이 책상에 맞춘다. */
-const LEVEL1_DESK = placeDesk(DESK_MODELS[1], DESK_FIT);
+const LEVEL1_DESK = deskPlacement(1);
 
 /**
  * 캐릭터 세트(캐릭터, 의자, 책상)의 방 안 위치. 레벨 1 책상의 왼쪽 끝은 왼쪽 벽(x=-ROOM_SIZE/2)에 붙이고,
@@ -313,7 +313,7 @@ type DeskLayout = {
  * 의자와 캐릭터가 책상을 따라 옮겨 간다.
  */
 function deskLayout(level: Level): DeskLayout {
-  const desk = placeDesk(DESK_MODELS[level], DESK_FIT);
+  const desk = deskPlacement(level);
   return {
     url: DESK_MODELS[level].url,
     desk,
@@ -345,7 +345,7 @@ function Desk({ url, placement, opacity }: DeskProps): React.JSX.Element {
   return (
     <primitive
       object={scene}
-      scale={placement.scale}
+      scale={[...placement.scale]}
       rotation={[0, Math.PI, 0]}
       position={[...placement.position]}
     />
