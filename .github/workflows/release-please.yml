@@ -93,7 +93,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # beforeBuildCommand(pnpm build)로 renderer를 빌드한 뒤 Rust를 컴파일하고 패키징한다.
       # 앱 버전은 tauri.conf.json이 package.json에서 읽는다.
-      # 서명 없이 빌드 (배포 시 secrets로 APPLE_CERTIFICATE 등 Tauri 서명 환경 변수 설정)
+      # macOS는 tauri.conf.json의 signingIdentity "-"로 ad-hoc 서명한다. 서명이 없으면 Gatekeeper가
+      # 내려받은 앱을 "손상됨"으로 막는다. Developer ID로 서명하고 공증하려면 secrets로
+      # APPLE_CERTIFICATE 등 Tauri 서명 환경 변수를 넘긴다(APPLE_SIGNING_IDENTITY가 설정 파일 값을 덮어씀).
       - name: Package
         run: pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} --ci
       - name: Upload to GitHub Release
