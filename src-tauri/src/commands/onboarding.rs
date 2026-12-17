@@ -14,16 +14,19 @@ pub async fn saved_selection(
     app: tauri::AppHandle,
     state: tauri::State<'_, SelectionState>,
 ) -> Result<Option<Selection>, ()> {
+    Ok(load_selection(&app, &state).await)
+}
+
+/// 이번 실행에서 고른 값, 없으면 지난번에 저장한 값. 둘 다 없거나 파일을 읽지 못하면 None이다.
+pub async fn load_selection(app: &tauri::AppHandle, state: &SelectionState) -> Option<Selection> {
     if let Some(selection) = state.get() {
-        return Ok(Some(selection));
+        return Some(selection);
     }
-    let Ok(dir) = app.path().app_data_dir() else {
-        return Ok(None);
-    };
+    let dir = app.path().app_data_dir().ok()?;
     let contents = tokio::fs::read_to_string(dir.join(SELECTION_FILE))
         .await
         .ok();
-    Ok(contents.as_deref().and_then(parse_selection))
+    contents.as_deref().and_then(parse_selection)
 }
 
 /// 다음 버튼. 작은 창을 연 뒤 고른 값을 보관하고 저장하고, 시작 설정 창을 닫는다.

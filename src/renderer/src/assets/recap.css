@@ -1,0 +1,160 @@
+/* 영상 창. 스튜디오 3D 위에 자막과 재생 조작을 겹친다.
+   macOS 빌드 타깃이 Safari 13이라 flex gap과 inset은 쓰지 않는다 */
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #111;
+  user-select: none;
+}
+
+.recap-window {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  color: #fff;
+}
+
+.recap-center-note {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.recap-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 14px 22px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(230, 33, 23, 0.92);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.recap-play.is-replay {
+  font-size: 15px;
+  background: rgba(16, 18, 26, 0.85);
+}
+
+.recap-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.recap-topbar {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(16, 18, 26, 0.55);
+  box-sizing: border-box;
+}
+
+.recap-topbar > * + * {
+  margin-left: 10px;
+}
+
+.recap-live {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ff5a4f;
+  letter-spacing: 0.04em;
+}
+
+.recap-progress {
+  display: flex;
+  flex: 1;
+}
+
+.recap-dot {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.recap-dot + .recap-dot {
+  margin-left: 4px;
+}
+
+.recap-dot.is-done {
+  background: #e62117;
+}
+
+.recap-icon-button {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* 아래쪽 자막. 유튜브 자막처럼 검은 띠 위에 흰 글씨를 쓴다 */
+.recap-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.recap-caption > * + * {
+  margin-top: 6px;
+}
+
+.recap-title {
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: #e62117;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.recap-subtitle {
+  max-width: 92%;
+  min-height: 1.4em;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.recap-subtitle:empty {
+  visibility: hidden;
+}
+
+.recap-notice {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.75);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}

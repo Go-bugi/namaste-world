@@ -16,14 +16,19 @@ import {
 import { activityOf } from '@renderer/shared/lib/activity';
 import { LEVELS, type Level } from '@renderer/shared/lib/level';
 import { useActivityStore } from '@renderer/stores/activityStore';
-import { useLevelStore } from '@renderer/stores/levelStore';
+import { selectShownLevel, useLevelStore } from '@renderer/stores/levelStore';
 import {
-  placeDesk,
-  seatFor,
-  type DeskFit,
-  type DeskModel,
-  type DeskPlacement,
-} from './domain/deskLayout';
+  CHAIR,
+  CHAIR_URL,
+  CLIPS,
+  DESK_FIT,
+  DESK_MODELS,
+  MODEL_URL,
+  SEATED_HIPS_Z,
+  SEATED_LIFT,
+  TYPING_URL,
+} from './buddyLayout';
+import { placeDesk, seatFor, type DeskPlacement } from './domain/deskLayout';
 import {
   rotateByHeading,
   startCheering,
@@ -38,14 +43,6 @@ import { useLimitedMipmaps } from './mipmap';
 import { aimBone } from './pose';
 import Room from './Room';
 
-/** public/models의 모델. index.html 기준 상대 경로라 빌드한 앱에서도 같은 경로로 읽는다. */
-const MODEL_URL = './models/buddy.glb';
-const CHAIR_URL = './models/chair.glb';
-/**
- * 타이핑 클립만 담은 파일. Mixamo의 Typing을 scripts/retarget-mixamo.mjs로 buddy 뼈대에 맞춰 만들었고,
- * 엉덩이 평균 위치를 SEATED_HIPS_Y, SEATED_HIPS_Z 근처에 맞춰 두어(`--seat` 옵션) 아래 의자 배치와 어긋나지 않는다.
- */
-const TYPING_URL = './models/buddy-typing.glb';
 /** 걷다가 멈춰 섰을 때 제자리에서 몸을 들썩이는 클립만 담은 파일. Mixamo의 Orc Idle을 같은 스크립트로 만들었다. */
 const IDLE_URL = './models/buddy-idle.glb';
 /**
@@ -65,18 +62,6 @@ const HIDE_FURNITURE_SECONDS = 0.7;
 const FURNITURE_FADE_DAMPING = 6;
 /** 이 불투명도보다 옅으면 그림자를 드리우지 않는다. 거의 사라진 가구의 그림자만 남지 않게 한다. */
 const FURNITURE_SHADOW_OPACITY = 0.5;
-
-/**
- * 상태별로 재생할 클립 이름. 대기할 때는 걷기(buddy.glb의 제자리 걷기)와 멈춰 서기를 번갈아 한다.
- * 작업을 마치면 의자에서 일어서고 이어서 한 번 뛴 뒤, 선 자리에서 돌아다닌다.
- */
-const CLIPS = {
-  stand: 'Idle',
-  walk: 'Walking',
-  working: 'Typing',
-  standUp: 'StandUp',
-  jump: 'Jump',
-} as const;
 
 /** three.js가 엉덩이 위치 트랙에 붙이는 이름. */
 const HIPS_POSITION_TRACK = 'mixamorigHips.position';
@@ -183,98 +168,6 @@ const VIEW_SIZE = 4.0;
 
 /** 클립을 바꿀 때 겹쳐 넘어가는 시간(초). */
 const FADE_SECONDS = 0.4;
-
-/**
- * 의자 배치. 의자 모델은 가운데가 원점이고 높이 1.9, 바닥 y=-0.95, 좌판 윗면 y=0.12,
- * 좌판 가운데 z=0.3이며 등받이가 -z 쪽이다. 캐릭터와 같은 방향(+z)을 보게 둔다.
- * 캐릭터는 좌판 높이에 맞춰 앉으므로, 크기를 키우면 앉은 캐릭터도 같이 올라가 손이 책상 위로 온다.
- * 타이핑할 때 손가락 끝이 노트북 키보드 윗면보다 1cm쯤 위에 오는 크기다.
- */
-const CHAIR = {
-  scale: 0.515,
-  floorY: 0.95,
-  seatTopY: 0.12,
-  seatCenterZ: 0.3,
-} as const;
-
-/** 타이핑 클립에서 엉덩이 관절 높이와, 그 관절에서 엉덩이 아랫면까지의 거리. */
-const SEATED_HIPS_Y = 0.307;
-const HIPS_TO_SEAT = 0.07;
-/** 타이핑 클립에서 엉덩이 관절의 z. 좌판 가운데를 여기에 맞춘다. */
-const SEATED_HIPS_Z = 0.05;
-
-/** 앉을 때 캐릭터를 들어 올리는 높이. 좌판 높이에서 앉은 엉덩이 아랫면 높이를 뺀다. */
-const SEATED_LIFT = (CHAIR.floorY + CHAIR.seatTopY) * CHAIR.scale - (SEATED_HIPS_Y - HIPS_TO_SEAT);
-
-/**
- * 레벨별 책상 모델과 모델에서 잰 값. 모두 노트북이 놓여 있고, 화면이 -z 쪽이라 앉는 쪽이 +z다.
- * 노트북 본체 윗면과 가운데는 본체 윗면처럼 위를 보는 면을 모아 잰 값이다.
- */
-const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: string }>> = {
-  1: {
-    url: './models/desk-level1.glb',
-    minX: -0.951,
-    maxX: 0.95,
-    minY: -0.898,
-    minZ: -0.578,
-    maxZ: 0.577,
-    laptopTopY: -0.111,
-    laptopCenterX: 0.039,
-  },
-  2: {
-    url: './models/desk-level2.glb',
-    minX: -0.952,
-    maxX: 0.952,
-    minY: -0.73,
-    minZ: -0.477,
-    maxZ: 0.478,
-    laptopTopY: -0.112,
-    laptopCenterX: -0.037,
-  },
-  3: {
-    url: './models/desk-level3.glb',
-    minX: -0.952,
-    maxX: 0.952,
-    minY: -0.744,
-    minZ: -0.457,
-    maxZ: 0.455,
-    laptopTopY: -0.093,
-    laptopCenterX: -0.012,
-  },
-  4: {
-    url: './models/desk-level4.glb',
-    minX: -0.951,
-    maxX: 0.95,
-    minY: -0.77,
-    minZ: -0.656,
-    maxZ: 0.644,
-    laptopTopY: -0.023,
-    laptopCenterX: -0.048,
-  },
-  5: {
-    url: './models/desk-level5.glb',
-    minX: -0.951,
-    maxX: 0.951,
-    minY: -0.74,
-    minZ: -0.477,
-    maxZ: 0.485,
-    laptopTopY: -0.119,
-    laptopCenterX: -0.02,
-  },
-};
-
-/** 타이핑하는 손에 맞춘 책상 자리(캐릭터 기준). 어느 레벨이든 노트북이 같은 자리에 오도록 책상 크기와 위치를 정한다. */
-const DESK_FIT: DeskFit = {
-  /** 노트북 본체 윗면이 타이핑하는 손가락 끝보다 2cm쯤 아래에 오는 높이. */
-  laptopTopY: 0.662,
-  /** 노트북 본체 가운데가 타이핑하는 두 손 사이에 오는 x. */
-  laptopCenterX: -0.063,
-  /**
-   * 책상 앞 모서리. 상판이 앉은 허벅지보다 낮으므로, 무릎 앞 끝(z≈0.35)에 맞춰 무릎이 상판 위로 올라오지 않게 한다.
-   * 노트북이 앞 모서리 가까이 있어 손가락 끝(z≈0.5)이 키보드 앞쪽에 닿는다.
-   */
-  frontEdgeZ: 0.35,
-};
 
 /** 한 번만 재생하고 마지막 자세에서 멈추게 한다. 일어서기와 점프 클립은 선 자세로 끝나 그 자세로 남는다. */
 function playOnce(action: AnimationAction): void {
@@ -437,7 +330,7 @@ const DESKS: Readonly<Record<Level, DeskLayout>> = {
 };
 
 /** 지금 레벨의 의자 자리. useFrame에서 리렌더 없이 읽는다. */
-const currentSeat = (): Point => DESKS[useLevelStore.getState().level].seat;
+const currentSeat = (): Point => DESKS[selectShownLevel(useLevelStore.getState())].seat;
 
 type DeskProps = FurnitureProps & {
   readonly url: string;
@@ -485,21 +378,30 @@ type StatusBubbleProps = {
   readonly kind: 'working' | 'waiting';
 };
 
+/** 상태마다 말풍선에 보일 문구. */
+const BUBBLE_TEXT = {
+  working: '작업하는 중',
+  waiting: '대답을 기다리는 중',
+} as const;
+
 /** 머리 위에 뜨는 말풍선. Canvas 밖의 DOM이고, Buddy가 매 프레임 머리 위 화면 좌표로 anchor를 옮긴다. */
 function StatusBubble({ anchor, kind }: StatusBubbleProps): React.JSX.Element {
   return (
-    <div ref={anchor} className="typing-bubble-anchor">
-      {kind === 'working' ? (
-        <div className="typing-bubble" aria-label="작업 중">
-          <span />
-          <span />
-          <span />
-        </div>
-      ) : (
-        <div className="typing-bubble question-bubble" aria-label="대답을 기다리는 중">
-          ?
-        </div>
-      )}
+    <div ref={anchor} className="speech-bubble-anchor">
+      <div className={`speech-bubble speech-bubble--${kind}`}>
+        {kind === 'working' ? (
+          <span className="speech-bubble__dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        ) : (
+          <span className="speech-bubble__question" aria-hidden="true">
+            ?
+          </span>
+        )}
+        <span>{BUBBLE_TEXT[kind]}</span>
+      </div>
     </div>
   );
 }
@@ -528,7 +430,7 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
   const activity = useActivityStore((s) => activityOf(s.sessions));
   const working = activity !== 'idle';
   const waiting = activity === 'waiting';
-  const layout = useLevelStore((s) => DESKS[s.level]);
+  const layout = useLevelStore((s) => DESKS[selectShownLevel(s)]);
   const body = useRef<Group>(null);
   const head = useRef<Object3D>(null);
   const raiseBones = useRef<RaiseBones>({});

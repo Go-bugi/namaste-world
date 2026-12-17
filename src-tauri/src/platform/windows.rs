@@ -444,6 +444,11 @@ impl AgentCli {
 
     /// 배포판 안에서 로그인 셸로 `path args...`를 실행하는 명령. 감지 프로브처럼 흔한 설치 폴더를 `PATH` 앞에 붙여 `node`를 찾게 한다.
     fn wsl_exec(distro: &str, path: &str, args: &[&str]) -> Command {
+        Self::wsl_exec_within(distro, path, args, 6)
+    }
+
+    /// `wsl_exec`와 같지만 배포판 안의 상한을 `seconds`초로 건다.
+    fn wsl_exec_within(distro: &str, path: &str, args: &[&str], seconds: u64) -> Command {
         let argv = std::iter::once(path)
             .chain(args.iter().copied())
             .map(shell_quote)
@@ -451,7 +456,7 @@ impl AgentCli {
             .join(" ");
         // wsl.exe를 죽여도 배포판 안의 프로세스는 남을 수 있어 coreutils timeout으로 한 번 더 상한을 건다
         let inner = format!(
-            "for d in \"$HOME/.local/bin\" \"$HOME/.npm-global/bin\" \"$HOME/.bun/bin\" \"$HOME/.volta/bin\" \"$HOME\"/.nvm/versions/node/*/bin; do [ -d \"$d\" ] && PATH=\"$d:$PATH\"; done; if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 6 {argv}; fi; exec {argv}"
+            "for d in \"$HOME/.local/bin\" \"$HOME/.npm-global/bin\" \"$HOME/.bun/bin\" \"$HOME/.volta/bin\" \"$HOME\"/.nvm/versions/node/*/bin; do [ -d \"$d\" ] && PATH=\"$d:$PATH\"; done; if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL {seconds} {argv}; fi; exec {argv}"
         );
         wsl_login(distro, &inner)
     }
@@ -554,6 +559,74 @@ impl LoginHost for AgentCli {
                 command.args(args);
                 let output = process::run_tree_capture(command, LOGIN_CHECK_LIMIT).await?;
                 Some(process::cli_output(&output))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 하루 정리 요약
+
+use crate::recap::host::{recap_args, RecapHost};
+use crate::recap::summarize::RECAP_PROCESS_LIMIT;
+
+impl RecapHost for AgentCli {
+    async fn read_transcript(&self, path: &str) -> Option<String> {
+        // WSL 배포판 안의 경로(`/home/...`)는 Windows에서 바로 열 수 없다
+        if path.starts_with('/') {
+            return None;
+        }
+        tokio::fs::read_to_string(path).await.ok()
+    }
+
+    async fn summarize(
+        &self,
+        agent: AgentKind,
+        environment: &Environment,
+        path: &str,
+        model: &str,
+        prompt: &str,
+    ) -> Option<CliOutput> {
+        match environment {
+            Environment::Wsl { distro } => {
+                let args = recap_args(agent, model, CLAUDE_INIT_SETTINGS, true);
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                let command =
+                    Self::wsl_exec_within(distro, path, &args, RECAP_PROCESS_LIMIT.as_secs());
+                let output = process::run_tree_input(command, prompt, RECAP_PROCESS_LIMIT).await?;
+                // 경계 마커가 없으면 셸이 CLI까지 가지 못한 것이라 띄우지 못한 것으로 본다
+                let CliOutput { stdout, stderr } = process::cli_output(&output);
+                Some(CliOutput {
+                    stdout: after_fence(&stdout, FENCE_MARKER)?.to_owned(),
+                    stderr: after_fence(&stderr, FENCE_MARKER)?.to_owned(),
+                })
+            }
+            Environment::Windows | Environment::Macos => {
+                // 배치 파일 래퍼는 따옴표와 중괄호가 든 인자를 거부하므로 설정은 임시 파일로 넘긴다(모델 목록 조회와 같음)
+                static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let settings = std::env::temp_dir().join(format!(
+                    "namaste-world-recap-settings-{}-{n}.json",
+                    std::process::id()
+                ));
+                tokio::fs::write(&settings, CLAUDE_INIT_SETTINGS)
+                    .await
+                    .ok()?;
+                let batch = Path::new(path)
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat")
+                    });
+                let mut command = self.native(path);
+                command.args(recap_args(
+                    agent,
+                    model,
+                    &settings.to_string_lossy(),
+                    !batch,
+                ));
+                let output = process::run_tree_input(command, prompt, RECAP_PROCESS_LIMIT).await;
+                let _ = tokio::fs::remove_file(&settings).await;
+                Some(process::cli_output(&output?))
             }
         }
     }

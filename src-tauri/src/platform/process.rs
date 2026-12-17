@@ -123,6 +123,37 @@ pub async fn run_tree_capture(mut command: Command, limit: Duration) -> Option<O
     output
 }
 
+/// `run_tree_capture`와 같지만 표준 입력에 `input`을 쓰고 닫는다. 프롬프트를 표준 입력으로 받는 CLI에 쓴다.
+/// 출력 파이프가 차서 멈추지 않도록 입력 쓰기와 출력 읽기를 함께 진행한다.
+pub async fn run_tree_input(mut command: Command, input: &str, limit: Duration) -> Option<Output> {
+    use tokio::io::AsyncWriteExt;
+
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    hide_console(&mut command);
+    own_group(&mut command);
+    let mut child = command.spawn().ok()?;
+    let mut tree = TreeGuard(child.id());
+    let mut stdin = child.stdin.take()?;
+    let input = input.as_bytes().to_vec();
+    let write = async move {
+        let _ = stdin.write_all(&input).await;
+        // 닫아야 CLI가 입력이 끝난 줄 안다
+        drop(stdin);
+    };
+    let (_, output) = tokio::time::timeout(limit, async {
+        tokio::join!(write, child.wait_with_output())
+    })
+    .await
+    .ok()?;
+    // 정상으로 끝났으면 거둘 프로세스가 없다
+    tree.0 = None;
+    output.ok()
+}
+
 /// 출력을 로그인 확인용 `CliOutput`으로 바꾼다. 종료 코드는 담지 않는다.
 pub fn cli_output(output: &Output) -> crate::login::host::CliOutput {
     crate::login::host::CliOutput {

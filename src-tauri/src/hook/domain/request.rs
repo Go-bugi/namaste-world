@@ -35,7 +35,7 @@ pub fn route(
 
 /// `FULL_BODY_LIMIT` 이하 본문을 해석한다. JSON 객체가 아니면 `None`이다.
 ///
-/// 요약 필드는 `session_id`, `tool_name`, `tool_use_id`, `cwd`, `hook_event_name`과 `is_error`다.
+/// 요약 필드는 `session_id`, `tool_name`, `tool_use_id`, `cwd`, `agent_id`, `hook_event_name`과 `is_error`다.
 /// `is_error`는 이벤트가 `PostToolUseFailure`면 true, `tool_response`가 객체이고 `is_error`가 bool이면 그 값,
 /// `success`가 bool이면 그 반대 값, 그 밖에는 없음이다.
 pub fn parse_full(
@@ -52,6 +52,7 @@ pub fn parse_full(
         tool_name: text("tool_name"),
         tool_use_id: text("tool_use_id"),
         cwd: text("cwd"),
+        agent_id: text("agent_id"),
         hook_event_name: text("hook_event_name"),
         tool_response_error: object.get("tool_response").and_then(|response| {
             let flag = |key: &str| response.get(key).and_then(Value::as_bool);
@@ -92,6 +93,8 @@ struct Summary {
     #[serde(deserialize_with = "text_only")]
     cwd: Option<String>,
     #[serde(deserialize_with = "text_only")]
+    agent_id: Option<String>,
+    #[serde(deserialize_with = "text_only")]
     hook_event_name: Option<String>,
     #[serde(rename = "tool_response", deserialize_with = "response_error")]
     tool_response_error: Option<bool>,
@@ -121,6 +124,7 @@ fn to_event(
         tool_use_id: summary.tool_use_id,
         is_error,
         cwd: summary.cwd,
+        agent_id: summary.agent_id,
         truncated: payload.is_none(),
         payload,
     }
@@ -254,6 +258,7 @@ mod tests {
             tool_use_id: None,
             is_error: None,
             cwd: None,
+            agent_id: None,
             payload: None,
             truncated: false,
         }
@@ -312,6 +317,7 @@ mod tests {
             Some(HookEvent {
                 session_id: Some("sess-1".into()),
                 cwd: Some("/Users/a/project".into()),
+                agent_id: None,
                 payload: Some(input),
                 ..event(AgentKind::Claude, "UserPromptSubmit")
             })
@@ -454,6 +460,7 @@ mod tests {
                 tool_use_id: Some("toolu_02".into()),
                 is_error: Some(false),
                 cwd: Some("/Users/a/project".into()),
+                agent_id: None,
                 truncated: true,
                 ..event(AgentKind::Claude, "PostToolUse")
             })
@@ -519,5 +526,47 @@ mod tests {
                 prop_assert_eq!(summary, Some(HookEvent { payload: None, truncated: true, ..full }));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod agent_id_tests {
+    use super::*;
+    use serde_json::json;
+    use std::io::Cursor;
+
+    const AT: u64 = 1_700_000_000_123;
+
+    #[test]
+    fn fr_level_006_full_body_carries_agent_id() {
+        let input = json!({
+            "session_id": "sess-1",
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Bash",
+            "agent_id": "agent-abc",
+            "tool_response": { "success": true }
+        });
+        let raw = serde_json::to_vec(&input).unwrap();
+        let parsed = parse_full(AgentKind::Claude, "PostToolUse", &raw, AT).unwrap();
+        assert_eq!(parsed.agent_id, Some("agent-abc".to_string()));
+
+        let without = json!({ "hook_event_name": "PostToolUse", "tool_name": "Bash" });
+        let raw = serde_json::to_vec(&without).unwrap();
+        let parsed = parse_full(AgentKind::Codex, "PostToolUse", &raw, AT).unwrap();
+        assert_eq!(parsed.agent_id, None);
+    }
+
+    #[test]
+    fn fr_level_006_large_body_carries_agent_id() {
+        let input = json!({
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Read",
+            "agent_id": "teammate-1",
+            "tool_response": { "content": "y".repeat(2 * FULL_BODY_LIMIT) }
+        });
+        let raw = serde_json::to_vec(&input).unwrap();
+        assert!(raw.len() > FULL_BODY_LIMIT);
+        let parsed = parse_summary(AgentKind::Claude, "PostToolUse", Cursor::new(raw), AT).unwrap();
+        assert_eq!(parsed.agent_id, Some("teammate-1".to_string()));
     }
 }

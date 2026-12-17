@@ -243,6 +243,7 @@ mod tests {
                 tool_use_id: None,
                 is_error: None,
                 cwd: Some("/Users/tester/project".to_string()),
+                agent_id: None,
                 payload: Some(input),
                 truncated: false,
             }
@@ -347,6 +348,7 @@ mod tests {
                 tool_use_id: Some("toolu_01".to_string()),
                 is_error: None,
                 cwd: Some("/Users/tester/project".to_string()),
+                agent_id: None,
                 payload: None,
                 truncated: true,
             }

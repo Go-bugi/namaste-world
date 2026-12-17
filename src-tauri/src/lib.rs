@@ -4,10 +4,12 @@ mod commands;
 mod error;
 mod events;
 pub mod hook;
+pub mod level;
 pub mod login;
 pub mod model;
 pub mod placement;
 mod platform;
+pub mod recap;
 pub mod shell;
 mod state;
 mod tasks;
@@ -15,22 +17,27 @@ mod window;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // 앱을 하나만 실행한다. 다시 실행하면 새 앱을 띄우지 않고 켜져 있는 앱에서 지금 쓰는 창을 앞으로 가져온다.
         // 다른 플러그인보다 먼저 등록해야 두 번째 프로세스가 다른 초기화를 하기 전에 끝난다.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             window::show_current(app);
         }))
         // 외부 링크(target="_blank")는 opener 플러그인이 기본 브라우저로 연다.
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::init());
+    platform::plugins(builder)
         .manage(state::AgentDetection::new())
         .manage(state::HookInstallState::new())
+        .manage(state::LevelState::new())
         .manage(state::SelectionState::new())
         .manage(state::ShellEnvState::new())
         .manage(state::WindowSwitch::new())
+        .manage(state::RecapVideoState::new())
         .setup(|app| {
             tasks::agent_detection::spawn_startup_detection(app.handle().clone());
-            tasks::hook_server::spawn(app.handle().clone());
+            let level_events = tasks::level_tracker::spawn(app.handle().clone());
+            tasks::hook_server::spawn(app.handle().clone(), level_events);
+            tasks::display_watch::spawn(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -39,10 +46,14 @@ pub fn run() {
             commands::agent::redetect_agents,
             commands::hook::hook_installation,
             commands::hook::reinstall_hooks,
+            commands::level::level_status,
             commands::login::agent_login_status,
             commands::model::agent_models,
             commands::onboarding::saved_selection,
             commands::onboarding::finish_onboarding,
+            commands::recap::create_recap,
+            commands::recap::open_recap_video,
+            commands::recap::recap_video,
             commands::shell::shell_setup,
             commands::shell::set_shell,
             commands::shell::detect_with_shell

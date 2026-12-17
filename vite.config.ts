@@ -42,6 +42,7 @@ export default defineConfig(({ command }) => ({
       input: {
         main: resolve(__dirname, 'src/renderer/index.html'),
         onboarding: resolve(__dirname, 'src/renderer/onboarding.html'),
+        recap: resolve(__dirname, 'src/renderer/recap.html'),
       },
     },
   },

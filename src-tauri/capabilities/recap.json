@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "recap",
+  "description": "영상 창에서 쓰는 권한. 영상을 읽고 이벤트를 받는다",
+  "windows": ["recap"],
+  "permissions": ["core:default"]
+}

@@ -56,6 +56,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^5.1.1
         version: 5.2.0(vite@7.3.7(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
+      animalese-tts:
+        specifier: 1.1.3
+        version: 1.1.3
       bats:
         specifier: ^1.13.0
         version: 1.13.0
@@ -1355,6 +1358,9 @@ packages:
 
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
+
+  animalese-tts@1.1.3:
+    resolution: {integrity: sha512-yjYJ6zluA0Z5OSpWsSSeF3Q8lKmw7lnABavLYUGwEhHDvaN/P2VElZlrSVv6MYatjbGU7WB390OnOWUtn70DuQ==}
 
   ansi-regex@6.4.0:
     resolution: {integrity: sha512-KzTVk2tCWAHtYrvvvaP8bJKJq2pVinhLcGEQdtLIYPbmNGNyYe8QwNaTUYQp2J7/vIsUKt5QCqAfUkYyG9DkOw==}
@@ -4109,6 +4115,8 @@ snapshots:
       fast-uri: 3.1.8
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
+
+  animalese-tts@1.1.3: {}
 
   ansi-regex@6.4.0: {}
 
