@@ -44,7 +44,7 @@ pnpm build:mac        # dmg 패키징. build:win은 nsis 설치 파일, build:wi
   1. `src-tauri/src/commands/`에 `#[tauri::command]` 함수를 만들고 `lib.rs`의 `generate_handler!`에 등록합니다. 인자와 반환값, 에러 타입에는 ts-rs derive를 붙이고 `pnpm test:rust`로 TS 타입을 만듭니다(아래 "Rust와 TS 타입 맞추기").
   2. `src/renderer/src/api/`의 `api`에 그 명령을 `invoke`로 감싸는 함수를 추가합니다. 컴포넌트에서 `invoke`를 직접 부르지 않습니다. 함수는 같은 파일의 `call`로 감싸 `ResultAsync<반환 타입, 명령 에러 | IpcError>`를 돌려줍니다. reject 값은 Rust 명령 에러(`kind`가 있는 객체)일 수도 있고, 없는 명령이나 인자 불일치처럼 Tauri가 보낸 문자열일 수도 있어서 `call`이 둘을 가릅니다.
   3. 플러그인이나 코어 API를 쓰면 그 기능을 쓰는 창의 capability 파일(`src-tauri/capabilities/<창 이름>.json`)에서 `permissions`에 필요한 권한만 추가합니다.
-- **CSP는 `tauri.conf.json`의 `app.security.csp`에서 설정합니다.** `index.html`에 `<meta>`로 넣지 않습니다. IPC가 `ipc:`/`http://ipc.localhost`를 쓰므로 `connect-src`에서 이 둘을 빼면 안 됩니다.
+- **CSP는 `tauri.conf.json`의 `app.security.csp`에서 설정합니다.** `index.html`에 `<meta>`로 넣지 않습니다. IPC가 `ipc:`/`http://ipc.localhost`를 쓰고, GLTFLoader가 GLB 안의 텍스처를 `blob:` 주소에서 fetch로 읽으므로 `connect-src`에서 이 셋을 빼면 안 됩니다. dev 서버에는 CSP가 붙지 않아서 CSP 때문에 생기는 문제는 빌드한 앱에서만 보입니다.
 - **tsconfig는 둘로 나뉩니다.** `tsconfig.node.json`은 `vite.config.ts`를, `tsconfig.web.json`은 renderer를 다룹니다. renderer에서는 `@renderer/*` 별칭으로 `src/renderer/src`를 가리킵니다.
 - 앱 ID는 `tauri.conf.json`의 `identifier`(`com.namasteworld.app`)입니다. Windows 알림과 작업 표시줄 그룹에도 이 값이 쓰입니다.
 - **앱 버전은 `package.json` 하나에서 옵니다.** `tauri.conf.json`의 `version`이 `"../package.json"`을 가리킵니다. `Cargo.toml`의 `version`은 `0.0.0`으로 고정하고 올리지 않습니다. 올리면 브랜치마다 값이 달라져 back-merge 때 `Cargo.toml`, `Cargo.lock`이 충돌합니다.
