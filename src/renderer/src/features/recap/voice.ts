@@ -18,6 +18,8 @@ export type Voice = {
     cancel: { readonly cancelled: boolean },
   ) => Promise<void>;
   readonly setMuted: (muted: boolean) => void;
+  /** 예약해 둔 글자 소리를 모두 끊는다. 건너뛰기, 끝, 다시 시작할 때 남은 소리가 이어지지 않게 한다. */
+  readonly stop: () => void;
   readonly close: () => void;
 };
 
@@ -77,11 +79,28 @@ export async function loadVoice(ctx: AudioContext): Promise<Voice | undefined> {
     gain.gain.value = VOLUME;
     gain.connect(ctx.destination);
 
+    // 예약했지만 아직 끝나지 않은 글자 소리
+    const scheduled = new Set<AudioBufferSourceNode>();
+    const stop = (): void => {
+      for (const source of scheduled) {
+        try {
+          source.stop();
+        } catch {
+          // 이미 끝난 소리는 멈출 것이 없다
+        }
+        source.disconnect();
+      }
+      scheduled.clear();
+    };
+
     const speak: Voice['speak'] = async (text, onText, cancel) => {
       let shown = '';
       let end = ctx.currentTime;
       for await (const output of engine.synthesize(text).speak()) {
-        if (cancel.cancelled) return;
+        if (cancel.cancelled) {
+          stop();
+          return;
+        }
         const samples = output.buffer;
         if (samples.length > 0 && samples instanceof Float32Array) {
           const buffer = ctx.createBuffer(1, samples.length, sampleRate);
@@ -89,18 +108,31 @@ export async function loadVoice(ctx: AudioContext): Promise<Voice | undefined> {
           const source = ctx.createBufferSource();
           source.buffer = buffer;
           source.connect(gain);
+          scheduled.add(source);
+          source.onended = () => {
+            scheduled.delete(source);
+            source.disconnect();
+          };
           const startAt = Math.max(end, ctx.currentTime);
           source.start(startAt);
           end = startAt + buffer.duration;
           // 이 글자 소리가 시작될 때 글자를 보여 준다
           await wait((startAt - ctx.currentTime) * 1000);
+          if (cancel.cancelled) {
+            stop();
+            return;
+          }
         }
         shown += output.char;
         if (!cancel.cancelled) onText(shown);
       }
       // 마지막 글자 소리가 끝날 때까지 기다린다
       await wait((end - ctx.currentTime) * 1000);
-      if (!cancel.cancelled && shown !== text) onText(text);
+      if (cancel.cancelled) {
+        stop();
+        return;
+      }
+      if (shown !== text) onText(text);
     };
 
     return {
@@ -108,7 +140,9 @@ export async function loadVoice(ctx: AudioContext): Promise<Voice | undefined> {
       setMuted: (muted) => {
         gain.gain.value = muted ? 0 : VOLUME;
       },
+      stop,
       close: () => {
+        stop();
         gain.disconnect();
       },
     };
