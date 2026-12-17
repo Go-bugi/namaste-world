@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.0-alpha.6](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.5...v0.1.0-alpha.6) (2026-12-17)
+
+
+### Features
+
+* **onboarding:** 시작 설정 화면을 단색 패널 디자인으로 정리 ([9733fcd](https://github.com/Go-bugi/namaste-world/commit/9733fcd82cc3d3bd8bd78bee0ea1d89067984563))
+* **window:** 메뉴 막대 아이콘 아래에 여는 시작 설정 팝업 추가 ([c7dcd32](https://github.com/Go-bugi/namaste-world/commit/c7dcd32a2ee423d94b865cece9eaa91ad880b691))
+* 레벨이 오를수록 작은 창 방의 책상이 커지도록 변경 ([74397cf](https://github.com/Go-bugi/namaste-world/commit/74397cf2d50e9e05ac2c391c36250d10227c4177))
+
+
+### Bug Fixes
+
+* macOS에서 내려받은 앱이 손상됐다며 열리지 않는 문제 수정 ([#35](https://github.com/Go-bugi/namaste-world/issues/35)) ([5acd878](https://github.com/Go-bugi/namaste-world/commit/5acd878213e50d0e101544e0603f2101ff50403d))
+* **window:** 첫 실행에도 시작 설정 창을 메뉴 막대 아이콘 아래에 열기 ([bc57785](https://github.com/Go-bugi/namaste-world/commit/bc577851f592fd68895d3598cacdfbd3339a191d))
+
 ## [0.1.0-alpha.5](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2026-12-17)
 
 
