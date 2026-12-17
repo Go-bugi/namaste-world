@@ -52,6 +52,8 @@ function RecapPlayer({ script, voice, muted, onToggleMute, onDone }: Props): Rea
 
     return () => {
       cancel.cancelled = true;
+      // 건너뛰었거나 끝났을 때 이미 예약된 글자 소리까지 끊는다
+      voice?.stop();
       setTalking(false);
     };
   }, [cues, voice, onDone]);

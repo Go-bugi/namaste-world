@@ -211,6 +211,9 @@ impl AgentCli {
         command
             .env_clear()
             .envs(self.env.vars())
+            // 앱을 VS Code 디버그 터미널에서 띄우면 디버거 변수가 따라오고, 그러면 claude가 출력 없이 1로 끝난다
+            .env_remove("NODE_OPTIONS")
+            .env_remove("VSCODE_INSPECTOR_OPTIONS")
             .current_dir(&self.home);
         command
     }

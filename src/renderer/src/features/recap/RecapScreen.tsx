@@ -69,7 +69,11 @@ function RecapScreen({ video }: Props): React.JSX.Element {
     });
   };
 
-  const finish = useCallback(() => setPhase('ended'), []);
+  const finish = useCallback(() => {
+    // 끝나면 남은 소리가 이어지지 않게 끊는다
+    sound.voice?.stop();
+    setPhase('ended');
+  }, [sound.voice]);
 
   switch (phase) {
     case 'preparing':

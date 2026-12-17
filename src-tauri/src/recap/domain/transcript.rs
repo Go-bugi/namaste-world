@@ -109,19 +109,21 @@ fn flag(value: &Value, key: &str) -> bool {
 }
 
 /// 사용자 줄의 질문 글. 문자열이거나 text 블록이다. 비었거나 `<`로 시작하는 명령·시스템 줄이면 None.
+/// text 블록은 하나씩 본다. IDE나 데스크톱 앱이 질문 앞에 붙이는 `<ide_opened_file>` 같은 블록만 빼고 나머지를 질문으로 쓴다.
 fn question_text(content: &Value) -> Option<String> {
     let text = match content {
-        Value::String(text) => text.clone(),
+        Value::String(text) => text.trim().to_owned(),
         Value::Array(blocks) => blocks
             .iter()
             .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
             .filter_map(|block| block.get("text").and_then(Value::as_str))
+            .map(str::trim)
+            .filter(|text| !text.is_empty() && !text.starts_with('<'))
             .collect::<Vec<_>>()
             .join("\n"),
         _ => return None,
     };
-    let text = text.trim();
-    (!text.is_empty() && !text.starts_with('<')).then(|| text.to_owned())
+    (!text.is_empty() && !text.starts_with('<')).then_some(text)
 }
 
 /// 실패한 tool_result 블록이면 그 도구의 문제. 결과 문장은 판정에만 쓰고 담지 않는다.
@@ -338,6 +340,22 @@ mod tests {
                 tool: "Bash".to_owned()
             }]
         );
+    }
+
+    #[test]
+    fn fr_recap_003_context_blocks_before_question_are_skipped() {
+        let line = json!({
+            "type": "user",
+            "isSidechain": false,
+            "timestamp": "2026-12-02T10:00:00.000Z",
+            "message": { "role": "user", "content": [
+                text("<ide_opened_file>The user opened the file src/App.tsx</ide_opened_file>"),
+                text("창 위치가 이상해"),
+            ] }
+        });
+        let turns = turns_in(&jsonl(&[line]), SINCE, UNTIL);
+        assert_eq!(turns.len(), 1);
+        assert_eq!(turns[0].question, "창 위치가 이상해");
     }
 
     #[test]
