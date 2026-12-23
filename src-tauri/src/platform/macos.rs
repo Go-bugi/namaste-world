@@ -55,6 +55,17 @@ pub fn plugins<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<
     builder.plugin(tauri_nspanel::init())
 }
 
+/// 캐릭터 얼굴을 메뉴 막대 아이콘으로 쓴다. 템플릿 이미지라 메뉴 막대 밝기에 맞춰 macOS가 검은색이나 흰색으로 칠한다.
+/// `tray.png`는 `tray.svg`를 36×36으로 뽑은 파일이다. 투명도만 쓰이므로 배경은 투명해야 한다.
+pub fn tray_icon<R: tauri::Runtime>(
+    _app: &tauri::AppHandle<R>,
+    builder: tauri::tray::TrayIconBuilder<R>,
+) -> tauri::tray::TrayIconBuilder<R> {
+    builder
+        .icon(tauri::include_image!("./icons/tray.png"))
+        .icon_as_template(true)
+}
+
 // ---------------------------------------------------------------- 셸 환경
 
 use super::process;
