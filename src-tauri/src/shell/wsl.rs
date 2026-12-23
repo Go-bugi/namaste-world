@@ -27,6 +27,38 @@ pub fn after_fence<'a>(output: &'a str, fence_marker: &str) -> Option<&'a str> {
         .map(|index| &output[index + line.len()..])
 }
 
+/// 배포판 안에서 확인한 설정 파일. `path`는 심볼릭 링크를 모두 따라간 실제 경로다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigPath {
+    /// 파일이 있다. `mode`는 `chmod`에 그대로 넘길 8진수 권한이다.
+    Existing { path: String, mode: String },
+    /// 파일이 없어 새로 만들 수 있다.
+    New { path: String },
+}
+
+/// 첫 번째 인자로 받은 경로를 확인해 `parse_config_path`가 읽을 두 줄을 찍는 `sh` 스크립트.
+/// 끊긴 링크는 링크가 가리키는 곳을 새 파일로 본다. 링크를 따라갈 수 없으면(순환 등) 실패로 끝난다.
+pub const CONFIG_PATH_SCRIPT: &str = r#"if [ -e "$1" ]; then p=$(readlink -f "$1") && m=$(stat -c %a "$p") && printf 'file %s\n%s\n' "$m" "$p"; elif p=$(readlink -f "$1"); then printf 'new\n%s\n' "$p"; elif [ -L "$1" ]; then exit 1; else printf 'new\n%s\n' "$1"; fi"#;
+
+/// `CONFIG_PATH_SCRIPT`의 출력을 읽는다. 정해진 모양이 아니면 None이다.
+/// 확인하지 못한 파일을 없는 파일로 보면 사용자 설정을 덮어쓰므로 None을 `New`로 바꾸지 않는다.
+pub fn parse_config_path(stdout: &str) -> Option<ConfigPath> {
+    let mut lines = stdout.lines();
+    let state = lines.next()?;
+    let path = lines
+        .next()
+        .filter(|path| path.starts_with('/'))?
+        .to_owned();
+    if state == "new" {
+        return Some(ConfigPath::New { path });
+    }
+    let mode = state
+        .strip_prefix("file ")
+        .filter(|mode| !mode.is_empty() && mode.bytes().all(|b| matches!(b, b'0'..=b'7')))?
+        .to_owned();
+    Some(ConfigPath::Existing { path, mode })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,5 +163,101 @@ mod tests {
         assert!(output.status.success(), "{output:?}");
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert_eq!(after_fence(&stdout, FENCE), Some("a b|it's\n"), "{stdout}");
+    }
+
+    // CONFIG_PATH_SCRIPT, parse_config_path
+
+    #[test]
+    fn fr_hook_004_linked_config_is_existing_file_at_link_target() {
+        assert_eq!(
+            parse_config_path("file 600\n/home/u/dotfiles/settings.json\n"),
+            Some(ConfigPath::Existing {
+                path: "/home/u/dotfiles/settings.json".to_owned(),
+                mode: "600".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn fr_hook_006_missing_config_is_new_file() {
+        assert_eq!(
+            parse_config_path("new\n/home/u/.claude/settings.json\n"),
+            Some(ConfigPath::New {
+                path: "/home/u/.claude/settings.json".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn fr_hook_004_unreadable_check_is_not_a_new_file() {
+        for output in [
+            "",
+            "new\n",
+            "new\nrelative\n",
+            "file\n/home/u/a\n",
+            "file rw-\n/home/u/a\n",
+            "file 600\n",
+            "sh: 1: stat: not found\n",
+        ] {
+            assert_eq!(parse_config_path(output), None, "{output:?}");
+        }
+    }
+
+    /// 스크립트를 실제 링크에 돌린다. macOS의 `stat`에는 `-c`가 없어 Linux에서만 확인한다.
+    #[cfg(unix)]
+    #[test]
+    fn fr_hook_004_script_follows_symlinks() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        use std::process::Command;
+
+        let has_gnu_stat = Command::new("stat")
+            .args(["-c", "%a", "/"])
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if !has_gnu_stat {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("namaste-link-test-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("dotfiles")).unwrap();
+        let root = root.canonicalize().unwrap();
+        let real = root.join("dotfiles/set tings.json");
+        std::fs::write(&real, "{}").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        symlink(&real, root.join("absolute")).unwrap();
+        symlink("dotfiles/set tings.json", root.join("relative")).unwrap();
+        symlink("dotfiles", root.join("folder")).unwrap();
+        symlink("dotfiles/later.json", root.join("dangling")).unwrap();
+        symlink("loop", root.join("loop")).unwrap();
+        let check = |name: &str| {
+            let output = Command::new("sh")
+                .args(["-c", CONFIG_PATH_SCRIPT, "sh"])
+                .arg(root.join(name))
+                .output()
+                .unwrap();
+            output
+                .status
+                .success()
+                .then(|| parse_config_path(&String::from_utf8_lossy(&output.stdout)))
+                .flatten()
+        };
+        let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+        let existing = Some(ConfigPath::Existing {
+            path: text(real),
+            mode: "600".to_owned(),
+        });
+        let new = |name: &str| {
+            Some(ConfigPath::New {
+                path: text(root.join(name)),
+            })
+        };
+
+        for name in ["absolute", "relative", "folder/set tings.json"] {
+            assert_eq!(check(name), existing, "{name}");
+        }
+        assert_eq!(check("dangling"), new("dotfiles/later.json"));
+        assert_eq!(check("none.json"), new("none.json"));
+        assert_eq!(check("no/such/dir.json"), new("no/such/dir.json"));
+        assert_eq!(check("loop"), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
