@@ -8,7 +8,9 @@ use crate::agent::host::Host;
 use crate::shell::choice::git_bash_candidates;
 use crate::shell::env::{parse_env_json, reads_shell, shell_env_outcome, ShellRun};
 use crate::shell::model::{ShellEnv, ShellEnvFailure, ShellKind};
-use crate::shell::wsl::{after_fence, login_shell_script, shell_quote};
+use crate::shell::wsl::{
+    after_fence, login_shell_script, parse_config_path, shell_quote, ConfigPath, CONFIG_PATH_SCRIPT,
+};
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
@@ -370,7 +372,7 @@ use crate::shell::env::config_dir;
 use std::io;
 use std::path::Path;
 
-/// 배포판 안의 명령(`printf`, `wslpath`, `chmod`)에 주는 시간.
+/// 배포판 안의 명령(`wslpath`, `chmod`, 설정 파일 확인)에 주는 시간.
 const WSL_COMMAND_LIMIT: Duration = Duration::from_secs(5);
 /// 배포판 로그인 셸로 설정 폴더를 읽는 데 주는 시간. 대화형 셸 설정 파일(nvm 등)과 배포판이 뜨는 시간을 더해 둔다.
 const WSL_LOGIN_LIMIT: Duration = Duration::from_secs(10);
@@ -410,30 +412,60 @@ impl WslFs {
             path.replace('/', "\\")
         ))
     }
+
+    /// 링크를 따라간 실제 파일을 배포판 안에서 찾는다. 확인하지 못하면 파일이 없다고 보지 않고 에러를 낸다.
+    async fn locate(&self, path: &str) -> io::Result<ConfigPath> {
+        let mut command = wsl_command();
+        command.args([
+            "-d",
+            &self.distro,
+            "-e",
+            "sh",
+            "-c",
+            CONFIG_PATH_SCRIPT,
+            "sh",
+            path,
+        ]);
+        process::run(command, WSL_COMMAND_LIMIT)
+            .await
+            .as_ref()
+            .and_then(process::stdout_text)
+            .and_then(|stdout| parse_config_path(&stdout))
+            .ok_or_else(|| io::Error::other("배포판에서 파일을 확인하지 못했습니다"))
+    }
 }
 
+/// Windows 쪽에서는 배포판 안의 심볼릭 링크를 따라가지 못해, 링크를 그대로 열면 파일이 없다고 나온다.
+/// 그래서 읽을 때와 쓸 때 모두 `locate`로 찾은 실제 파일을 연다.
 impl ConfigFs for WslFs {
     async fn read(&self, path: &str) -> io::Result<Option<String>> {
-        let host = self.host_path(path);
-        blocking(move || read_file(&host)).await
+        match self.locate(path).await? {
+            ConfigPath::New { .. } => Ok(None),
+            ConfigPath::Existing { path, .. } => {
+                let host = self.host_path(&path);
+                // 배포판에는 있는데 Windows에서 열리지 않는 파일을 없는 파일로 보면 사용자 설정을 덮어쓴다
+                blocking(move || read_file(&host))
+                    .await?
+                    .map(Some)
+                    .ok_or_else(|| {
+                        io::Error::other(format!("Windows에서 {path}을 열지 못했습니다"))
+                    })
+            }
+        }
     }
 
-    /// Windows 쪽에서는 배포판 안의 심볼릭 링크를 따라가지 못하고 POSIX 권한도 줄 수 없다.
-    /// 그래서 링크와 기존 권한은 배포판 안에서 `readlink -f`, `stat`으로 읽고, 쓴 뒤 `chmod`로 권한을 맞춘다.
+    /// Windows 쪽에서는 POSIX 권한을 줄 수 없어 쓴 뒤 배포판 안에서 `chmod`로 맞춘다.
     /// 기존 파일은 원래 권한을, 새 파일은 `mode`를 준다.
     async fn write(&self, path: &str, contents: &str, mode: u32) -> io::Result<()> {
-        let resolved = wsl_output(&self.distro, &["readlink", "-f", path])
-            .await
-            .unwrap_or_else(|_| path.to_owned());
-        let existing_mode = wsl_output(&self.distro, &["stat", "-c", "%a", &resolved])
-            .await
-            .ok();
+        let (resolved, posix_mode) = match self.locate(path).await? {
+            ConfigPath::Existing { path, mode } => (path, mode),
+            ConfigPath::New { path } => (path, format!("{mode:o}")),
+        };
         let host = self.host_path(&resolved);
         let contents = contents.to_owned();
         blocking(move || write_file(&host, &contents, mode)).await?;
-        let mode = existing_mode.unwrap_or_else(|| format!("{mode:o}"));
         let mut command = wsl_command();
-        command.args(["-d", &self.distro, "-e", "chmod", &mode, &resolved]);
+        command.args(["-d", &self.distro, "-e", "chmod", &posix_mode, &resolved]);
         match process::run(command, WSL_COMMAND_LIMIT).await {
             Some(output) if output.status.success() => Ok(()),
             _ => Err(io::Error::other(format!(
