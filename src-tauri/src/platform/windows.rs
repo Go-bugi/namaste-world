@@ -631,3 +631,91 @@ impl RecapHost for AgentCli {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hook::domain::endpoint::endpoint_file;
+    use crate::hook::domain::model::ShellFamily;
+    use crate::hook::install::install;
+    use crate::hook::server;
+    use serde_json::Value;
+    use std::process::{Output, Stdio};
+    use tokio::io::AsyncWriteExt;
+
+    const TOKEN: &str = "0123456789abcdef";
+
+    /// 설정에 등록된 Claude Code `Stop` 훅을 Claude Code처럼 셸 없이 `command`와 `args`로 실행한다.
+    async fn run_stop_hook(settings: &Path) -> Output {
+        let settings: Value =
+            serde_json::from_str(&std::fs::read_to_string(settings).unwrap()).unwrap();
+        let handler = &settings["hooks"]["Stop"][0]["hooks"][0];
+        let mut child = Command::new(handler["command"].as_str().unwrap())
+            .args(
+                handler["args"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap()),
+            )
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin
+            .write_all(br#"{"hook_event_name":"Stop","session_id":"s-win"}"#)
+            .await
+            .unwrap();
+        drop(stdin);
+        child.wait_with_output().await.unwrap()
+    }
+
+    fn assert_silent_success(output: &Output, name: &str) {
+        assert!(output.status.success(), "{name}: {output:?}");
+        assert!(output.stdout.is_empty(), "{name}: {output:?}");
+        assert!(output.stderr.is_empty(), "{name}: {output:?}");
+    }
+
+    #[tokio::test]
+    async fn fr_hook_011_installed_claude_hook_reaches_server_from_any_user_folder() {
+        let (listener, port) = server::bind().await.unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(server::serve(listener, TOKEN.to_owned(), move |event| {
+            let _ = tx.send(event);
+        }));
+        let root = std::env::temp_dir().join(format!("namaste-hook-test-{}", std::process::id()));
+
+        for name in ["plain", "홍 길동", "kim(dev)", "a&b", "a b&(c)", "a^b"] {
+            let home = root.join(name);
+            let app = home.join(".namaste-world");
+            std::fs::create_dir_all(&app).unwrap();
+            std::fs::write(app.join("endpoint"), endpoint_file(port, TOKEN)).unwrap();
+            let home = home.to_string_lossy().into_owned();
+            let target = InstallTarget {
+                agent: AgentKind::Claude,
+                environment: Environment::Windows,
+                version: "2.1.355".to_owned(),
+                claude_dir: format!(r"{home}\.claude"),
+                codex_dir: format!(r"{home}\.codex"),
+                endpoint_path: format!(r"{home}\.namaste-world\endpoint"),
+                home,
+            };
+            install(&NativeFs, &target, ShellFamily::Windows).await;
+            let settings = Path::new(&target.claude_dir).join("settings.json");
+
+            assert_silent_success(&run_stop_hook(&settings).await, name);
+            let event = rx
+                .try_recv()
+                .unwrap_or_else(|_| panic!("{name}: 이벤트가 오지 않음"));
+            assert_eq!(event.session_id.as_deref(), Some("s-win"), "{name}");
+
+            // 스크립트가 지워져도 조용히 성공으로 끝난다(FR-HOOK-005)
+            std::fs::remove_file(app.join("hooks").join("namaste-hook.cmd")).unwrap();
+            assert_silent_success(&run_stop_hook(&settings).await, name);
+            assert!(rx.try_recv().is_err(), "{name}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}
