@@ -116,8 +116,12 @@ body {
   overflow-y: auto;
 }
 
-.status-section + .status-section {
-  margin-top: 28px;
+.status > * + * {
+  margin-top: 16px;
+}
+
+.status-room {
+  height: 140px;
 }
 
 .status-section h2 {

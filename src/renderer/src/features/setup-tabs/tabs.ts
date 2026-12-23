@@ -11,7 +11,7 @@ export function hasTabs(state: SetupState): boolean {
   return state.selection !== undefined;
 }
 
-/** 창이 열리거나 다시 보일 때의 탭. 이번 실행에서 시작 설정을 마쳤으면 'status', 아니면 'setup'이다. */
+/** 창이 열리거나 다시 보일 때의 탭. 이번 실행에서 시작 설정을 마쳤거나 저장한 설정으로 작은 창을 바로 열었으면 'status', 아니면 'setup'이다. */
 export function initialTab(state: SetupState): SetupTab {
   return state.finishedThisRun ? 'status' : 'setup';
 }

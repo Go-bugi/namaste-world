@@ -1,6 +1,6 @@
 # Plan
 
-spec-hash: 126b7b610b33d92f
+spec-hash: a604085a2a39b867
 
 ## 설계
 
@@ -21,9 +21,15 @@ spec-hash: 126b7b610b33d92f
 | core(TS) | `features/setup-tabs/tabs.ts`, `features/status/statusView.ts`(새) | 탭 표시 규칙, 화면에 보일 글자와 숫자 |
 | shell(React) | `features/setup-tabs/SetupTabs.tsx`, `useSetupTabs.ts`(새) | 탭 줄, 탭 전환 |
 | shell(React) | `features/status/StatusPanel.tsx`, `useStatus.ts`(새) | 상태 탭 화면과 구독 |
-| 창 조립 | `windows/onboarding/App.tsx`, `assets/onboarding.css` | 탭 안에 `Onboarding`과 `StatusPanel`을 넣음 |
+| 3D | `scene/RoomStage.tsx`(새) | `BuddyScene.tsx`에서 카메라, 조명, 방을 옮겨 작은 창과 미리보기가 함께 씀 |
+| 3D | `scene/Furniture.tsx`(새) | `BuddyScene.tsx`에서 책상, 의자, 레벨별 배치(`DESKS`)를 옮겨 함께 씀 |
+| 3D | `scene/RoomPreview.tsx`(새) | 방에 레벨의 책상과 의자만 놓은 멈춘 장면 |
+| shell(React) | `features/status/PreviewSlot.tsx`(새) | 높이 140인 자리. 불러오는 중이거나 오류가 나면 비워 둠 |
+| 창 조립 | `windows/onboarding/App.tsx`, `assets/onboarding.css` | 탭 안에 `Onboarding`과 `StatusPanel`을 넣음. `RoomPreview`를 `StatusPanel`에 넘기고 섹션 간격을 줄임 |
 
 Rust 모듈 `usage`는 `tauri`를 import하지 않습니다. TS의 새 기능 폴더는 core 파일이 하나씩이라 `domain/`을 만들지 않습니다.
+
+`features/`와 `scene/`은 서로 import하지 않으므로 미리보기는 `windows/onboarding/App.tsx`에서 이어 줍니다. 미리보기를 위해 새로 만드는 계산, Rust 명령, 이벤트, 주고받는 타입, capability 권한은 없습니다. 책상 자리는 이미 있는 `deskPlacement`와 `seatFor`로 정하고, 모델 파일은 앱 안의 `public/models/`를 읽습니다.
 
 ### 타입과 경계
 
@@ -260,7 +266,35 @@ export function usageView(usage: UsageStatus): UsageView;
 export function modelLabel(model: string): string;
 ```
 
+**3D와 React** 미리보기. 자동 테스트를 쓰지 않고 작업마다 적은 방법으로 확인합니다.
+
+```tsx
+// scene/RoomStage.tsx
+/** Canvas 안에 놓는 카메라, 조명, 방. children은 방 가운데 바닥이 원점인 방 좌표에 놓인다. */
+export function RoomStage(props: { readonly children?: React.ReactNode }): React.JSX.Element;
+
+// scene/Furniture.tsx
+/** 레벨의 책상과 의자. 방 좌표에서 작은 창과 같은 자리에 놓인다. opacity는 매 프레임 읽는다. */
+export function Furniture(props: { readonly level: Level; readonly opacity: RefObject<number> }): React.JSX.Element;
+
+// scene/RoomPreview.tsx
+/** 방과 레벨의 책상, 빈 의자. 바뀔 때만 다시 그린다. */
+export default function RoomPreview(props: { readonly level: Level }): React.JSX.Element;
+
+// features/status/StatusPanel.tsx
+/** renderRoom은 받은 레벨(1~5)의 방 미리보기를 만든다. */
+function StatusPanel(props: { readonly renderRoom: (level: number) => React.ReactNode }): React.JSX.Element;
+```
+
 ### 결정
+
+- **미리보기는 바뀔 때만 그립니다.** Canvas의 `frameloop`를 `demand`로 둡니다. 모델을 다 불러왔거나 레벨이 바뀔 때만 그리므로 가만히 있을 때는 GPU를 쓰지 않습니다.
+- **상태 탭을 볼 때만 3D를 불러옵니다.** `RoomPreview`를 `lazy`로 나눠, 시작 설정만 하는 사용자는 약 1MB의 three.js 코드를 읽지 않습니다. 지금 레벨의 책상만 받고 다른 레벨의 책상은 미리 받지 않습니다.
+- **레벨은 store가 아니라 prop으로 넘깁니다.** 상태 탭이 이미 받는 `LevelProgress`를 쓰면 레벨 숫자와 미리보기의 책상이 늘 같습니다.
+- **미리 그린 그림 파일을 쓰지 않습니다.** 책상이나 방 모델을 바꿀 때마다 레벨 다섯 장을 다시 만들어야 합니다.
+- **오류는 `PreviewSlot`의 error boundary가 막습니다.** 막지 않으면 모델 하나를 읽지 못해도 창 전체가 사라집니다. 오류는 콘솔에만 남깁니다.
+- **미리보기는 마우스를 받지 않고 화면 읽기 프로그램에서 뺍니다.** 레벨은 바로 위에 글자로 있습니다.
+- **섹션 간격은 28에서 16으로 줄입니다.** 상태 탭 스타일로 재 보니 이때 미리보기에 쓸 수 있는 높이가 147이라 140이 들어갑니다.
 
 - **응답 ID로 중복을 거릅니다.** 이 Mac의 최근 Claude Code 기록 120개에서 한 응답이 여러 줄에 같은 사용량으로 적혔고, 응답 10,538개 가운데 153개는 이어 간 세션의 다른 파일에도 복사되어 있었습니다. 그래서 파일이 아니라 에이전트 전체에서 거릅니다.
 - **Codex는 누적 합계가 바뀐 `token_count`만 셉니다.** 확인한 기록 하나에서 354개 가운데 17개가 같은 합계의 반복이었고, 나머지는 합계의 증가분이 `last_token_usage`와 모두 같았습니다.
@@ -281,6 +315,10 @@ export function modelLabel(model: string): string;
 - [서브에이전트가 끝나기 전에는 별도 기록의 경로를 모름] → `SubagentStop`에서 읽으므로 끝난 뒤에 한꺼번에 더해집니다.
 - [마지막 이벤트를 받고 읽기 전에 앱을 끔] → 그 응답은 다음 실행에서도 세지 않습니다. 최대 2.5초 안의 응답입니다.
 - [Codex 세션을 갈라내 기록이 새 파일로 복사되면서 시각이 새로 적힘] → 복사된 응답이 다시 더해질 수 있습니다. 작업 6.2에서 함께 확인합니다.
+- [방과 가구를 옮기다가 작은 창의 모습이 달라짐] → 값과 순서를 바꾸지 않고 옮깁니다. 옮기기 전과 후의 작은 창을 같은 레벨에서 비교합니다.
+- [`demand`로 두면 그림자를 켜기 전의 프레임이 그대로 남을 수 있음] → 가구의 메시를 레이아웃 Effect에서 모아, 첫 프레임 전에 그림자와 불투명도를 정합니다.
+- [GPU가 바뀌거나 잠들어 WebGL 컨텍스트가 되살아나면 빈 화면으로 남을 수 있음] → `webglcontextrestored` 이벤트에서 다시 그립니다.
+- [레벨이 오를 때 새 책상을 읽는 동안 책상과 의자가 잠깐 사라짐] → 앱 안의 파일이라 짧습니다. 방은 그대로 보입니다.
 
 ## 작업
 
@@ -318,3 +356,11 @@ export function modelLabel(model: string): string;
 - [x] 6.1 Claude Code로 서브에이전트를 쓰는 질문을 보내 합계를 대화 기록에서 따로 계산한 값과 비교합니다. 확인: 두 값이 같음 (FR-USAGE-002, FR-USAGE-003, FR-USAGE-005)
 - [x] 6.2 (미확인. 실제 Codex로 확인하지 않고 넘어가기로 사람이 2026-12-23에 정함) Codex가 있는 컴퓨터에서 응답 하나를 받아 합계가 느는지, 갈라낸 세션이 두 번 세어지지 않는지 확인합니다. 다르면 멈추고 사람에게 알립니다. 확인: Codex 행의 숫자와 기록의 값이 같음 (FR-USAGE-002, FR-USAGE-003, FR-USAGE-006)
 - [x] 6.3 PR CI와 같은 명령을 모두 돌립니다. 확인: `pnpm format:check`, `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm format:check:rust`, `pnpm lint:rust`, `pnpm test:rust` 통과 (SC-STATUS-001, SC-USAGE-001)
+
+### 7. 방과 책상 미리보기
+
+- [x] 7.1 `RoomStage.tsx`와 `Furniture.tsx`로 카메라, 조명, 방, 책상, 의자를 옮기고 `BuddyScene.tsx`가 쓰게 합니다. 확인: `pnpm typecheck`, `pnpm lint`, `pnpm test` 통과, 레벨 1~5에서 작은 창의 방과 가구가 옮기기 전과 같음 (FR-STATUS-009)
+- [x] 7.2 `RoomPreview.tsx`를 만듭니다. 확인: 레벨 1~5마다 그 레벨의 책상과 빈 의자가 작은 창과 같은 각도로 보이고 캐릭터가 없음, 멈춰 있을 때 새 프레임을 그리지 않음 (FR-STATUS-009)
+- [x] 7.3 `PreviewSlot.tsx`를 만들어 `StatusPanel.tsx`와 `windows/onboarding/App.tsx`에 붙이고 간격을 줄입니다. `tabs.ts`의 `initialTab` 설명을 바뀐 스펙에 맞춥니다. 확인: 360×600에서 스크롤 없이 모든 항목이 보임, 끌어도 각도가 그대로임, 모델 파일을 막으면 같은 높이의 자리만 비고 나머지는 보임 (FR-STATUS-002, FR-STATUS-009)
+- [x] 7.4 격리된 데이터 폴더로 실행한 앱에서 확인합니다. 확인: 상태 탭을 보는 동안 경험치가 80을 넘으면 창을 다시 열지 않아도 레벨 숫자와 책상이 레벨 2로 바뀜, 작은 창에 책상이 없을 때도 미리보기에는 보임, 저장한 설정으로 바로 켠 뒤 열면 상태 탭이 먼저 보임 (FR-STATUS-001, FR-STATUS-002, FR-STATUS-008, FR-STATUS-009)
+- [x] 7.5 `pnpm tauri build --no-bundle`로 만든 앱에서 미리보기가 CSP에 막히지 않고 텍스처까지 보이는지 확인하고, PR CI와 같은 명령을 모두 돌립니다. 확인: 미리보기가 개발 모드와 같음, `pnpm format:check`, `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm format:check:rust`, `pnpm lint:rust`, `pnpm test:rust` 통과 (FR-STATUS-009)

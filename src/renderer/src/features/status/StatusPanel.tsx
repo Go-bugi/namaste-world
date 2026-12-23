@@ -2,15 +2,24 @@ import { agentLabel } from '@renderer/shared/lib/agentLabels';
 import type { LevelProgress } from '@renderer/types/bindings/LevelProgress';
 import type { Selection } from '@renderer/types/bindings/Selection';
 import type { UsageStatus } from '@renderer/types/bindings/UsageStatus';
+import PreviewSlot from './PreviewSlot';
 import { levelView, modelLabel, usageView } from './statusView';
 import { useStatus } from './useStatus';
 
-/** 상태 탭. 레벨과 경험치, 토큰 사용량, 고른 에이전트와 모델을 보여 준다. */
-function StatusPanel(): React.JSX.Element {
+type StatusPanelProps = {
+  /** 받은 레벨(1~5)의 방 미리보기를 만든다. */
+  readonly renderRoom: (level: number) => React.ReactNode;
+};
+
+/** 상태 탭. 레벨과 경험치, 방 미리보기, 토큰 사용량, 고른 에이전트와 모델을 보여 준다. */
+function StatusPanel({ renderRoom }: StatusPanelProps): React.JSX.Element {
   const { level, usage, selection } = useStatus();
   return (
     <main className="status">
       {level !== undefined && <LevelSection progress={level} />}
+      <PreviewSlot level={level?.level}>
+        {level !== undefined && renderRoom(level.level)}
+      </PreviewSlot>
       {usage !== undefined && <UsageSection usage={usage} />}
       {selection !== undefined && <SelectionSection selection={selection} />}
     </main>
