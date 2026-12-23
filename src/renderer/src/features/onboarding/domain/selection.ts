@@ -1,6 +1,7 @@
 import type { AgentKind } from '@renderer/types/bindings/AgentKind';
 import type { Detection } from '@renderer/types/bindings/Detection';
 import type { Environment } from '@renderer/types/bindings/Environment';
+import type { InstallSource } from '@renderer/types/bindings/InstallSource';
 import type { ModelList } from '@renderer/types/bindings/ModelList';
 import type { Selection } from '@renderer/types/bindings/Selection';
 import {
@@ -15,18 +16,24 @@ export type AgentChoice = {
   readonly agent: AgentKind;
   readonly environment: Environment;
   readonly label: string;
+  readonly source: InstallSource;
 };
 
 /** 감지 결과에서 설치됨인 항목만 entries 순서대로 선택지로 만든다. */
 export function agentChoices(detection: Detection): readonly AgentChoice[] {
-  return detection.entries
-    .filter((entry) => entry.status.status === 'installed')
-    .map(({ agent, environment }) => ({
-      key: agentEnvironmentKey(agent, environment),
-      agent,
-      environment,
-      label: `${agentLabel(agent)} · ${environmentLabel(environment)}`,
-    }));
+  return detection.entries.flatMap(({ agent, environment, status }) =>
+    status.status === 'installed'
+      ? [
+          {
+            key: agentEnvironmentKey(agent, environment),
+            agent,
+            environment,
+            label: `${agentLabel(agent)} · ${environmentLabel(environment)}`,
+            source: status.source,
+          },
+        ]
+      : [],
+  );
 }
 
 /** 감지가 끝났을 때 바로 조회할 항목(WSL이 아닌 것 + 이미 골라진 WSL 항목). FR-START-007 */

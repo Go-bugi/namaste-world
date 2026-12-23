@@ -1,6 +1,7 @@
 use super::native::probe_native;
 use super::process;
 use crate::agent::detect::DETECTION_LIMIT;
+use crate::agent::domain::assemble::newest_desktop_claude;
 use crate::agent::domain::model::{EnvProbe, Environment, FailureReason, HostOs, Target};
 use crate::agent::domain::parse::{parse_distro_list, parse_probe_output};
 use crate::agent::host::Host;
@@ -150,6 +151,10 @@ impl Host for AgentHost {
                 &self.home,
                 self.app_data.as_deref(),
                 self.local_app_data.as_deref(),
+                newest_desktop_claude(desktop_claude_files(
+                    self.app_data.as_deref(),
+                    self.local_app_data.as_deref(),
+                )),
             )
             .await),
             Environment::Wsl { distro } => probe_wsl(distro).await,
@@ -158,6 +163,39 @@ impl Host for AgentHost {
             }),
         }
     }
+}
+
+/// Claude 데스크톱 앱이 받아 둔 Claude Code 실행 파일들. 데스크톱 앱만 쓰는 PC에는 `PATH`에 `claude`가 없다.
+/// 앱 버전에 따라 `%LOCALAPPDATA%\Claude-Data\<앱>\claude-code\<버전>\<해시>`나
+/// `%APPDATA%\Claude\claude-code\<버전>`에 있다.
+fn desktop_claude_files(app_data: Option<&Path>, local_app_data: Option<&Path>) -> Vec<PathBuf> {
+    let versions: Vec<PathBuf> = local_app_data
+        .map(|dir| subdirs(&dir.join("Claude-Data")))
+        .unwrap_or_default()
+        .into_iter()
+        .chain(app_data.map(|dir| dir.join("Claude")))
+        .flat_map(|data| subdirs(&data.join("claude-code")))
+        .collect();
+    versions
+        .into_iter()
+        .flat_map(|version| {
+            let hashes = subdirs(&version);
+            std::iter::once(version).chain(hashes)
+        })
+        .map(|dir| dir.join("claude.exe"))
+        .filter(|file| file.is_file())
+        .collect()
+}
+
+/// 바로 아래 폴더들. 폴더가 없거나 읽지 못하면 비어 있다.
+fn subdirs(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect()
 }
 
 fn wsl_command() -> Command {
@@ -203,7 +241,9 @@ fn fenced_stdout(output: &std::process::Output) -> Option<String> {
 
 /// 배포판 안에서 프로브 스크립트를 한 번 실행한다. 멈춘 배포판이면 이 실행이 배포판을 켠다.
 async fn probe_wsl(distro: &str) -> EnvProbe {
-    let command = wsl_login(distro, &probe_script());
+    // zsh는 따옴표 없는 `$PATH`를 나누지 않으므로, 로그인 셸에서는 환경만 받고 스크립트는 sh로 돌린다
+    let inner = format!("exec sh -c {}", shell_quote(&probe_script()));
+    let command = wsl_login(distro, &inner);
     // 감지 전체의 시간 초과는 detect가 Timeout으로 처리하므로, 여기서 None은 대개 wsl.exe를 띄우지 못한 경우다
     let output = process::run(command, DETECTION_LIMIT)
         .await
@@ -221,6 +261,7 @@ async fn probe_wsl(distro: &str) -> EnvProbe {
 ///
 /// - 로그인 셸이 `sh`라 `.bashrc`를 읽지 않는 배포판을 위해 흔한 설치 폴더를 `PATH` 앞에 붙인다.
 /// - `/mnt/<드라이브>` 아래는 Windows 쪽 실행 파일이라 건너뛴다.
+/// - 찾은 순서대로 한 줄씩 찍고, 버전을 읽은 파일이 나오면 그 에이전트는 멈춘다. 링크를 따라가 같은 파일이면 한 번만 확인한다.
 /// - Windows 명령줄 인자로 넘기므로 줄바꿈 없이 `;`로 잇는다.
 fn probe_script() -> String {
     let commands = crate::agent::domain::model::AgentKind::ALL
@@ -228,9 +269,15 @@ fn probe_script() -> String {
         .join(" ");
     [
         "for d in \"$HOME/.local/bin\" \"$HOME/.npm-global/bin\" \"$HOME/.bun/bin\" \"$HOME/.volta/bin\" \"$HOME\"/.nvm/versions/node/*/bin; do [ -d \"$d\" ] && PATH=\"$d:$PATH\"; done",
-        &format!("for c in {commands}; do p=''; IFS=:; for d in $PATH; do case \"$d\" in /mnt/[a-z]|/mnt/[a-z]/*) continue;; esac; if [ -f \"$d/$c\" ] && [ -x \"$d/$c\" ]; then p=\"$d/$c\"; break; fi; done; unset IFS"),
-        "if [ -n \"$p\" ]; then v=$(timeout 3 \"$p\" --version 2>/dev/null </dev/null | head -n 1)",
-        &format!("printf '%s\\t%s\\t%s\\t%s\\n' '{PROBE_MARKER}' \"$c\" \"$p\" \"$v\"; fi; done"),
+        &format!("for c in {commands}; do seen=:; IFS=:; for d in $PATH; do unset IFS; case \"$d\" in /mnt/[a-z]|/mnt/[a-z]/*) continue;; esac; p=\"$d/$c\""),
+        "[ -f \"$p\" ] && [ -x \"$p\" ] || continue",
+        "r=$(readlink -f \"$p\") || r=\"$p\"",
+        "case \"$seen\" in *\":$r:\"*) continue;; esac",
+        "seen=\"$seen$r:\"",
+        "v=$(timeout 3 \"$p\" --version 2>/dev/null </dev/null | head -n 1)",
+        &format!("printf '%s\\t%s\\t%s\\t%s\\n' '{PROBE_MARKER}' \"$c\" \"$p\" \"$v\""),
+        // `parse_version`처럼 공백으로 나눈 토큰이 버전으로 시작할 때만 멈춘다
+        "case \" $v\" in *\" \"[0-9]*.[0-9]*.[0-9]*|*\" v\"[0-9]*.[0-9]*.[0-9]*) break;; esac; done; unset IFS; done",
     ]
     .join("; ")
 }
@@ -716,6 +763,59 @@ mod tests {
             assert_silent_success(&run_stop_hook(&settings).await, name);
             assert!(rx.try_recv().is_err(), "{name}");
         }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// 위치를 찾는지만 보므로 `claude.exe`는 빈 파일로 둔다.
+    #[tokio::test]
+    async fn fr_agent_001_finds_claude_downloaded_by_desktop_app() {
+        let root =
+            std::env::temp_dir().join(format!("namaste-desktop-test-{}", std::process::id()));
+        let local = root.join("Local");
+        let roaming = root.join("Roaming");
+        let old = roaming.join("Claude").join("claude-code").join("2.1.99");
+        let new = local
+            .join("Claude-Data")
+            .join("claude_abc")
+            .join("claude-code")
+            .join("2.1.355")
+            .join("3a052a0fad0a");
+        let in_path = root.join("bin");
+        for dir in [&old, &new, &in_path] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        for dir in [&old, &new] {
+            std::fs::write(dir.join("claude.exe"), "").unwrap();
+        }
+        let path_env = in_path.to_string_lossy().into_owned();
+        let host = AgentHost {
+            env: ShellEnv::new([("Path".to_owned(), path_env)].into()),
+            home: root.join("home"),
+            app_data: Some(roaming),
+            local_app_data: Some(local),
+        };
+        let expect_claude = |found: &EnvProbe, path: PathBuf| {
+            let found = found.as_ref().unwrap();
+            assert_eq!(
+                found
+                    .get(&AgentKind::Claude)
+                    .map(|claude| claude.path.as_str()),
+                Some(path.to_string_lossy().as_ref())
+            );
+            assert!(!found.contains_key(&AgentKind::Codex));
+        };
+
+        let found = host.probe(&Environment::Windows).await;
+        expect_claude(&found, new.join("claude.exe"));
+
+        // 터미널에서 쓰려고 설치한 것이 있으면 그것을 쓴다
+        std::fs::write(
+            in_path.join("claude.cmd"),
+            "@echo 2.1.300 (Claude Code)\r\n",
+        )
+        .unwrap();
+        let found = host.probe(&Environment::Windows).await;
+        expect_claude(&found, in_path.join("claude.cmd"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

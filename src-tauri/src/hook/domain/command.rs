@@ -186,7 +186,7 @@ fn cmd_token(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::domain::model::{AgentStatus, Environment, FailureReason};
+    use crate::agent::domain::model::{AgentStatus, Environment, FailureReason, InstallSource};
     use serde_json::json;
 
     const CLAUDE_EVENTS: [&str; 31] = [
@@ -321,6 +321,7 @@ mod tests {
         assert!(should_install(&entry(AgentStatus::Installed {
             path: "/usr/bin/codex".into(),
             version: "0.146.0".into(),
+            source: InstallSource::Terminal,
         })));
     }
 

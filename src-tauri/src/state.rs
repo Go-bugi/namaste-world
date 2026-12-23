@@ -160,7 +160,9 @@ impl WindowSwitch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::domain::model::{AgentEntry, AgentKind, AgentStatus, Environment};
+    use crate::agent::domain::model::{
+        AgentEntry, AgentKind, AgentStatus, Environment, InstallSource,
+    };
     use std::time::Duration;
     use tokio::time::timeout;
 
@@ -190,6 +192,7 @@ mod tests {
         detection(AgentStatus::Installed {
             path: "/opt/homebrew/bin/codex".to_string(),
             version: "0.146.0".to_string(),
+            source: InstallSource::Terminal,
         })
     }
 

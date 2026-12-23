@@ -46,9 +46,12 @@ const reasonArb: fc.Arbitrary<FailureReason> = fc.oneof(
 );
 
 const statusArb: fc.Arbitrary<AgentStatus> = fc.oneof(
-  fc
-    .record({ path: fc.string(), version: fc.string() })
-    .map(({ path, version }): AgentStatus => ({ status: 'installed', path, version })),
+  fc.record({ path: fc.string(), version: fc.string() }).map(({ path, version }): AgentStatus => ({
+    status: 'installed',
+    path,
+    version,
+    source: 'terminal',
+  })),
   fc.constant<AgentStatus>({ status: 'notInstalled' }),
   fc.constant<AgentStatus>({ status: 'stopped' }),
   reasonArb.map((reason): AgentStatus => ({ status: 'failed', reason })),
@@ -91,6 +94,7 @@ describe('toRows', () => {
           status: 'installed',
           path: 'C:\\Users\\u\\AppData\\Roaming\\npm\\codex.cmd',
           version: '0.146.0',
+          source: 'terminal',
         }),
         entry('claude', ubuntu, { status: 'failed', reason: { kind: 'timeout' } }),
         entry('codex', ubuntu, { status: 'failed', reason: { kind: 'timeout' } }),
@@ -168,6 +172,7 @@ describe('toRows', () => {
       status: 'installed',
       path: '/home/user/.local/bin/codex',
       version: '0.146.0',
+      source: 'terminal',
     };
     const rows = toRows(
       detection(entry('codex', windows, installed), entry('codex', ubuntu, installed)),
@@ -218,7 +223,9 @@ describe('toRows', () => {
     'FR-AGENT-008: 설치됨 줄의 detail은 버전 · 경로다',
     (version, path) => {
       const [row] = toRows(
-        detection(entry('claude', macos, { status: 'installed', path, version })),
+        detection(
+          entry('claude', macos, { status: 'installed', path, version, source: 'terminal' }),
+        ),
       );
 
       expect(row?.detail).toBe(`${version} · ${path}`);
@@ -257,6 +264,7 @@ describe('panelReducer, canRedetect', () => {
         status: 'installed',
         path: 'C:\\bin\\codex.exe',
         version: '0.146.0',
+        source: 'terminal',
       }),
     );
     const detecting = panelReducer(

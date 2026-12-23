@@ -47,7 +47,7 @@ async fn check<H: Host>(
 
 /// future들을 같은 작업 안에서 동시에 돌리고 입력 순서대로 결과를 모은다.
 /// `host`를 빌린 future라 `'static`이 필요한 `spawn`을 쓸 수 없어 직접 폴링한다.
-async fn join_all<F: Future>(futures: Vec<F>) -> Vec<F::Output> {
+pub(crate) async fn join_all<F: Future>(futures: Vec<F>) -> Vec<F::Output> {
     let mut pending: Vec<Pin<Box<F>>> = futures.into_iter().map(Box::pin).collect();
     let mut outputs: Vec<Option<F::Output>> = pending.iter().map(|_| None).collect();
     poll_fn(|cx| {
@@ -72,7 +72,8 @@ async fn join_all<F: Future>(futures: Vec<F>) -> Vec<F::Output> {
 mod tests {
     use super::*;
     use crate::agent::domain::model::{
-        AgentEntry, AgentKind, AgentStatus, EnvProbe, Environment, FailureReason, Found, Target,
+        AgentEntry, AgentKind, AgentStatus, EnvProbe, Environment, FailureReason, Found,
+        InstallSource, Target,
     };
     use std::collections::BTreeMap;
     use std::future::Future;
@@ -167,6 +168,7 @@ mod tests {
         Found {
             path: path.to_string(),
             version_output: Some(version_output.to_string()),
+            source: InstallSource::Terminal,
         }
     }
 
@@ -196,6 +198,7 @@ mod tests {
         AgentStatus::Installed {
             path: path.to_string(),
             version: version.to_string(),
+            source: InstallSource::Terminal,
         }
     }
 
