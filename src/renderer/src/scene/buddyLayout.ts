@@ -67,9 +67,11 @@ export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: str
   1: {
     url: './models/desk-level1.glb',
     minX: -0.951,
-    maxX: 0.952,
+    // 상판 끝은 maxX 0.952, minZ -0.53이다. 다른 레벨은 옆이나 뒤에 헤드폰이 걸려 상판이 벽과 바닥 끝에서 떨어지므로,
+    // 헤드폰이 없는 이 책상도 비슷하게 떨어지도록 여백을 더한다
+    maxX: 1.144,
     minY: -0.91,
-    minZ: -0.53,
+    minZ: -0.626,
     maxZ: 0.53,
     laptopTopY: -0.115,
     laptopCenterX: 0.036,
