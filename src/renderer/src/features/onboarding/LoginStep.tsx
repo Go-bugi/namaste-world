@@ -1,3 +1,4 @@
+import { agentLabel } from '@renderer/shared/lib/agentLabels';
 import type { AgentChoice } from './domain/selection';
 import { canRecheck, loginGuide, loginStatusLabel, type LoginState } from './domain/login';
 import CommandRow from './CommandRow';
@@ -46,7 +47,10 @@ function LoginStep({ choice, state, onRecheck }: Props): React.JSX.Element {
         <div className="onboarding-guide">
           {guide.install && (
             <>
-              <p>터미널에서 쓸 Claude Code가 필요합니다. 먼저 아래 명령으로 설치해 주세요.</p>
+              <p>
+                터미널에서 쓸 {agentLabel(choice.agent)}가 필요합니다. 먼저 아래 명령으로 설치해
+                주세요.
+              </p>
               <CommandRow key={guide.install.command} command={guide.install.command} />
             </>
           )}

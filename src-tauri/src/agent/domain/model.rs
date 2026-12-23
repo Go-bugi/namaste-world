@@ -62,7 +62,7 @@ pub enum FailureReason {
 pub enum InstallSource {
     /// 사용자가 터미널에서 쓰려고 설치한 것
     Terminal,
-    /// Claude 데스크톱 앱이 받아 둔 것. 터미널에는 `claude` 명령이 없다
+    /// 데스크톱 앱에 든 것. 터미널에는 그 에이전트의 명령이 없다
     DesktopApp,
 }
 

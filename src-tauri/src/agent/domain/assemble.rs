@@ -139,7 +139,7 @@ pub fn pick_found(candidates: Vec<Found>) -> Option<Found> {
 }
 
 /// Claude 데스크톱 앱이 받아 둔 Claude Code 실행 파일 가운데 버전이 가장 높은 것.
-/// 경로는 `.../claude-code/<버전>/.../claude.exe` 모양이고, 버전을 읽을 수 없는 경로는 뺀다.
+/// 경로는 `.../claude-code/<버전>/.../claude.exe`(macOS는 `claude`) 모양이고, 버전을 읽을 수 없는 경로는 뺀다.
 pub fn newest_desktop_claude(files: Vec<PathBuf>) -> Option<PathBuf> {
     files
         .into_iter()
@@ -157,6 +157,25 @@ fn desktop_claude_version(path: &Path) -> Option<Vec<u32>> {
         .to_str()?
         .split('.')
         .map(|number| number.parse().ok())
+        .collect()
+}
+
+/// Store로 설치한 Codex 데스크톱 앱의 설치 폴더마다 그 안의 Codex 실행 파일 위치(FR-AGENT-019).
+/// 순서는 `package_dirs` 순서 그대로다. 파일이 실제로 있는지는 보지 않는다.
+pub fn windows_codex_app_files(package_dirs: &[PathBuf]) -> Vec<PathBuf> {
+    package_dirs
+        .iter()
+        .map(|dir| dir.join("app").join("resources").join("codex.exe"))
+        .collect()
+}
+
+/// macOS에서 Codex 데스크톱 앱에 든 Codex 실행 파일이 있을 수 있는 위치(FR-AGENT-019).
+/// 앱 이름은 `ChatGPT.app`이나 `Codex.app`이다. 파일이 실제로 있는지는 보지 않는다.
+pub fn macos_codex_app_files(home: &Path) -> Vec<PathBuf> {
+    [PathBuf::from("/Applications"), home.join("Applications")]
+        .iter()
+        .flat_map(|dir| ["ChatGPT.app", "Codex.app"].map(|app| dir.join(app)))
+        .map(|app| app.join("Contents").join("Resources").join("codex"))
         .collect()
 }
 
@@ -606,6 +625,61 @@ mod tests {
     }
 
     #[test]
+    fn fr_agent_019_newest_desktop_claude_reads_macos_app_bundle_paths() {
+        let root = Path::new("/Users/u/Library/Application Support/Claude/claude-code");
+        let in_bundle = |version: &str| {
+            root.join(version)
+                .join("claude.app")
+                .join("Contents")
+                .join("MacOS")
+                .join("claude")
+        };
+        let plain = |version: &str| root.join(version).join("claude");
+
+        assert_eq!(
+            newest_desktop_claude(vec![plain("2.1.99"), in_bundle("2.1.355")]),
+            Some(in_bundle("2.1.355"))
+        );
+        assert_eq!(
+            newest_desktop_claude(vec![plain("2.1.355"), in_bundle("2.1.99")]),
+            Some(plain("2.1.355"))
+        );
+    }
+
+    #[test]
+    fn fr_agent_019_windows_codex_is_in_resources_of_each_package() {
+        let old = Path::new("WindowsApps").join("OpenAI.Codex_1");
+        let new = Path::new("WindowsApps").join("OpenAI.Codex_2");
+
+        assert_eq!(
+            windows_codex_app_files(&[new.clone(), old.clone()]),
+            vec![
+                new.join("app").join("resources").join("codex.exe"),
+                old.join("app").join("resources").join("codex.exe"),
+            ]
+        );
+        assert_eq!(windows_codex_app_files(&[]), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn fr_agent_019_macos_codex_is_looked_up_in_system_then_home_applications() {
+        let home = Path::new("/Users/u");
+        let codex_in = |app: PathBuf| app.join("Contents").join("Resources").join("codex");
+        let system = Path::new("/Applications");
+        let user = home.join("Applications");
+
+        assert_eq!(
+            macos_codex_app_files(home),
+            vec![
+                codex_in(system.join("ChatGPT.app")),
+                codex_in(system.join("Codex.app")),
+                codex_in(user.join("ChatGPT.app")),
+                codex_in(user.join("Codex.app")),
+            ]
+        );
+    }
+
+    #[test]
     fn fr_agent_001_executable_names_per_os() {
         assert_eq!(
             executable_names(HostOs::Macos, AgentKind::Claude),
@@ -700,6 +774,23 @@ mod tests {
                     .map(|index| candidates[index].clone());
 
                 prop_assert_eq!(pick_found(candidates), expected);
+            }
+
+            // 속성: 설치 폴더마다 그 폴더 안의 파일 하나를 입력 순서대로 낸다
+            #[test]
+            fn fr_agent_019_windows_codex_files_follow_package_order(
+                names in prop::collection::vec("[A-Za-z0-9._]{1,12}", 0..6),
+            ) {
+                let packages: Vec<PathBuf> = names
+                    .iter()
+                    .map(|name| Path::new("WindowsApps").join(name))
+                    .collect();
+                let expected: Vec<PathBuf> = packages
+                    .iter()
+                    .map(|package| package.join("app").join("resources").join("codex.exe"))
+                    .collect();
+
+                prop_assert_eq!(windows_codex_app_files(&packages), expected);
             }
         }
     }

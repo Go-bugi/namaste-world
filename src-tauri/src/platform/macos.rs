@@ -103,7 +103,8 @@ pub async fn read_shell_env(_shell: ShellKind) -> (ShellEnv, Option<ShellEnvFail
 
 // ---------------------------------------------------------------- 에이전트 감지
 
-use super::native::probe_native;
+use super::native::{probe_native, subdirs, DesktopFiles};
+use crate::agent::domain::assemble::{macos_codex_app_files, newest_desktop_claude};
 use crate::agent::domain::model::{EnvProbe, Environment, FailureReason, HostOs, Target};
 use crate::agent::host::Host;
 use std::path::PathBuf;
@@ -132,6 +133,28 @@ fn home_of(env: &ShellEnv) -> PathBuf {
         .unwrap_or_default()
 }
 
+/// 데스크톱 앱에 든 실행 파일의 후보(FR-AGENT-019).
+fn desktop_files(home: &Path) -> DesktopFiles {
+    let claude = newest_desktop_claude(desktop_claude_files(home));
+    DesktopFiles::from([
+        (AgentKind::Claude, claude.into_iter().collect()),
+        (AgentKind::Codex, macos_codex_app_files(home)),
+    ])
+}
+
+/// Claude 데스크톱 앱이 받아 둔 Claude Code 실행 파일들. 앱 버전에 따라
+/// `~/Library/Application Support/Claude/claude-code/<버전>` 아래 `claude.app` 안이나 바로 아래에 있다.
+fn desktop_claude_files(home: &Path) -> Vec<PathBuf> {
+    let root = home.join("Library/Application Support/Claude/claude-code");
+    subdirs(&root)
+        .into_iter()
+        .flat_map(|version| {
+            ["claude.app/Contents/MacOS/claude", "claude"].map(|file| version.join(file))
+        })
+        .filter(|file| file.is_file())
+        .collect()
+}
+
 impl Host for AgentHost {
     async fn targets(&self) -> Vec<Target> {
         vec![Target {
@@ -143,7 +166,8 @@ impl Host for AgentHost {
     async fn probe(&self, environment: &Environment) -> EnvProbe {
         match environment {
             Environment::Macos => {
-                Ok(probe_native(HostOs::Macos, &self.env, &self.home, None, None, None).await)
+                let desktop = desktop_files(&self.home);
+                Ok(probe_native(HostOs::Macos, &self.env, &self.home, None, None, desktop).await)
             }
             Environment::Windows | Environment::Wsl { .. } => {
                 Err(FailureReason::EnvironmentError {
