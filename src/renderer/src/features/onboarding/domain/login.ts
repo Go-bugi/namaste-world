@@ -72,14 +72,14 @@ const RETRY_NOTE = '그래도 로그인 안 됨으로 나오면 감지 단계로
 export type LoginGuide = {
   readonly command: string;
   readonly where: string;
-  /** 데스크톱 앱이 받아 둔 Claude Code일 때만 있다. 로그인 명령보다 먼저 보여 준다 */
+  /** 데스크톱 앱에 든 에이전트일 때만 있다. 로그인 명령보다 먼저 보여 준다 */
   readonly install?: { readonly command: string; readonly retryNote: string };
 };
 
 /**
  * 로그인 안 됨일 때만 안내를 준다. command는 Claude Code `claude auth login`, Codex `codex login`이다.
  * WSL이면 where에 배포판 이름이 든 터미널 문구를 준다.
- * 데스크톱 앱이 받아 둔 것이면 터미널에 `claude` 명령이 없으므로 설치 명령을 함께 준다. FR-START-009
+ * 데스크톱 앱에 든 것이면 터미널에 그 명령이 없으므로 앱이 도는 OS의 설치 명령을 함께 준다. FR-START-009
  */
 export function loginGuide(
   agent: AgentKind,
@@ -88,12 +88,11 @@ export function loginGuide(
   source: InstallSource,
 ): LoginGuide | undefined {
   if (status.kind !== 'loggedOut') return undefined;
-  if (source === 'desktopApp') {
+  if (source === 'desktopApp' && environment.kind !== 'wsl') {
     return {
       command: LOGIN_COMMAND[agent],
       where: '새 터미널',
-      // 데스크톱 앱이 받아 둔 것은 Windows에서만 감지한다
-      install: { command: installCommand(agent, 'windows'), retryNote: RETRY_NOTE },
+      install: { command: installCommand(agent, environment.kind), retryNote: RETRY_NOTE },
     };
   }
   return {

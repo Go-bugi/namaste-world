@@ -7,7 +7,7 @@
 
 ### Requirement: FR-AGENT-001 지원 에이전트 감지
 
-앱은 Claude Code(`claude`)와 Codex CLI(`codex`)가 설치되어 있는지 감지해야 한다(SHALL). 감지 시점과 결과를 주는 방식은 FR-AGENT-007을 따른다. 한 환경에 같은 에이전트의 실행 파일이 여럿이면 찾은 순서대로 버전을 읽을 수 있는 첫 번째를 쓴다. Windows 자체에서는 터미널용 Claude Code를 찾지 못했을 때만 Claude 데스크톱 앱이 받아 둔 Claude Code를 찾고, 받아 둔 버전이 여럿이면 가장 높은 버전을 쓴다. 두 에이전트 외의 프로그램은 감지 대상이 아니다.
+앱은 Claude Code(`claude`)와 Codex CLI(`codex`)가 설치되어 있는지 감지해야 한다(SHALL). 감지 시점과 결과를 주는 방식은 FR-AGENT-007을 따른다. 한 환경에 같은 에이전트의 실행 파일이 여럿이면 찾은 순서대로 버전을 읽을 수 있는 첫 번째를 쓴다. Windows 자체와 macOS에서는 터미널용을 찾지 못한 에이전트만 데스크톱 앱에 든 것을 찾고(FR-AGENT-019), 데스크톱 앱이 받아 둔 Claude Code가 여럿이면 가장 높은 버전을 쓴다. 두 에이전트 외의 프로그램은 감지 대상이 아니다.
 
 #### Scenario: 둘 다 설치됨
 
@@ -90,7 +90,7 @@
 
 ### Requirement: FR-AGENT-003 설치된 항목의 내용
 
-설치됨으로 나온 항목은 실행 환경, 그 환경에서 에이전트를 실행할 수 있는 실행 파일 경로, 버전 문자열을 담아야 한다(SHALL). WSL 항목의 경로는 그 배포판 안의 경로이고 배포판 이름이 함께 나온다. 데스크톱 앱이 받아 둔 Claude Code(FR-AGENT-001)면 그 사실도 담는다. 이후 기능은 이 정보만으로 같은 에이전트를 실행할 수 있어야 한다.
+설치됨으로 나온 항목은 실행 환경, 그 환경에서 에이전트를 실행할 수 있는 실행 파일 경로, 버전 문자열을 담아야 한다(SHALL). WSL 항목의 경로는 그 배포판 안의 경로이고 배포판 이름이 함께 나온다. 데스크톱 앱에 든 에이전트(FR-AGENT-019)면 그 사실도 담는다. 이후 기능은 이 정보만으로 같은 에이전트를 실행할 수 있어야 한다.
 
 #### Scenario: WSL 항목
 
@@ -111,6 +111,11 @@
 
 - **WHEN** Windows 환경의 Claude Code가 터미널용 실행 파일로 감지됨
 - **THEN** 항목은 데스크톱 앱이 받아 둔 것으로 나오지 않는다
+
+#### Scenario: 데스크톱 앱에 든 Codex 항목
+
+- **WHEN** Windows 환경의 Codex가 데스크톱 앱에 든 실행 파일로 감지됨
+- **THEN** 항목에 그 실행 파일의 경로와 버전, 데스크톱 앱에 든 것이라는 사실이 담긴다
 
 ### Requirement: FR-AGENT-004 macOS 로그인 셸의 PATH 반영
 
@@ -408,3 +413,52 @@ Windows 실행 환경에서 앱은 에이전트 CLI를 시작 설정 창에서 �
 
 - **WHEN** Windows에서 셸로 명령 프롬프트를 골랐음
 - **THEN** 셸 환경을 읽지 못함 안내는 보이지 않는다
+
+### Requirement: FR-AGENT-019 데스크톱 앱에 든 에이전트 감지
+
+앱은 Windows 자체와 macOS에서 터미널용을 찾지 못한 에이전트마다, Claude 데스크톱 앱이 받아 둔 Claude Code와 Codex 데스크톱 앱에 들어 있는 Codex를 찾아 그 환경의 항목으로 감지해야 한다(SHALL). Windows의 Codex 데스크톱 앱은 Microsoft Store로 설치한 앱이고, macOS의 Codex 데스크톱 앱은 `/Applications`나 사용자 홈의 `Applications`에 있는 앱이다. 데스크톱 앱이 없거나, 있는지 확인하지 못했거나, 그 안에 실행 파일이 없으면 설치되지 않음으로 낸다. WSL 배포판의 결과에는 영향을 주지 않는다.
+
+#### Scenario: Windows에 Codex 데스크톱 앱만 있음
+
+- **WHEN** Windows에 Codex 데스크톱 앱이 있고 터미널용 `codex`는 없음
+- **THEN** Windows 환경의 Codex가 데스크톱 앱에 든 실행 파일의 경로와 버전으로 설치됨으로 나온다
+
+#### Scenario: macOS에 Codex 데스크톱 앱만 있음
+
+- **WHEN** macOS의 `/Applications`에 Codex 데스크톱 앱이 있고 터미널용 `codex`는 없음
+- **THEN** macOS 환경의 Codex가 데스크톱 앱에 든 실행 파일의 경로와 버전으로 설치됨으로 나온다
+
+#### Scenario: macOS에 데스크톱 앱이 받아 둔 Claude Code만 있음
+
+- **WHEN** macOS에 터미널용 `claude`는 없고 Claude 데스크톱 앱이 받아 둔 Claude Code만 있음
+- **THEN** macOS 환경의 Claude Code가 데스크톱 앱이 받아 둔 실행 파일의 경로와 버전으로 설치됨으로 나온다
+
+#### Scenario: 터미널용 Codex도 있음
+
+- **WHEN** Windows에 Codex 데스크톱 앱이 있고 npm 전역 설치로 `codex`도 설치되어 있음
+- **THEN** Windows 환경의 Codex 항목은 하나만 나오고, 경로와 버전은 npm으로 설치한 `codex`의 것이다
+
+#### Scenario: 터미널용 Codex의 버전 확인 실패
+
+- **WHEN** Windows에 Codex 데스크톱 앱이 있고, 터미널용 `codex`는 버전을 읽을 수 없음
+- **THEN** Codex는 데스크톱 앱의 것으로 바뀌지 않고 확인 실패로 나오며, 이유는 버전 확인 실패다
+
+#### Scenario: 데스크톱 앱에 든 실행 파일의 버전 확인 실패
+
+- **WHEN** 터미널용 `codex`는 없고, 데스크톱 앱에 든 `codex`는 버전 확인 명령이 실패함
+- **THEN** Codex는 확인 실패로 나오고, 이유는 버전 확인 실패다
+
+#### Scenario: 데스크톱 앱 업데이트
+
+- **WHEN** Windows에서 데스크톱 앱에 든 Codex가 감지된 뒤 데스크톱 앱이 업데이트되어 설치 폴더가 바뀌었고, 사용자가 다시 감지를 요청함
+- **THEN** Codex가 업데이트된 데스크톱 앱의 경로와 버전으로 설치됨으로 나온다
+
+#### Scenario: 데스크톱 앱을 확인하지 못함
+
+- **WHEN** Windows에 터미널용 `codex`가 없고, Codex 데스크톱 앱이 설치되어 있는지 확인하는 일이 오류로 끝남
+- **THEN** Codex는 설치되지 않음으로 나오고, Claude Code의 결과는 그대로 나온다
+
+#### Scenario: WSL에는 영향 없음
+
+- **WHEN** Windows에 Codex 데스크톱 앱이 있고 실행 중인 WSL 배포판 `Ubuntu` 안에는 `codex`가 없음
+- **THEN** Codex는 Windows 환경에서 설치됨, WSL `Ubuntu` 환경에서 설치되지 않음으로 나온다
