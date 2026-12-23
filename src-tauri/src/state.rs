@@ -1,8 +1,9 @@
 use crate::agent::domain::model::Detection;
 use crate::hook::domain::model::HookInstallation;
-use crate::level::domain::level::LevelStatus;
+use crate::level::domain::level::LevelProgress;
 use crate::model::domain::model::Selection;
 use crate::shell::model::{ShellEnv, ShellKind};
+use crate::usage::domain::model::UsageStatus;
 use std::sync::Mutex;
 use tokio::sync::watch;
 
@@ -58,10 +59,10 @@ impl HookInstallState {
     }
 }
 
-/// 지금 레벨. 앱 시작 때 진행 상황을 불러오기 전에는 `None`이다.
-/// 누적 경험치와 파일 저장은 `tasks::level_tracker`가 맡고, 여기에는 화면에 줄 레벨만 둔다.
+/// 지금 레벨과 경험치. 앱 시작 때 진행 상황을 불러오기 전에는 `None`이다.
+/// 누적 경험치의 원본과 파일 저장은 `tasks::level_tracker`가 맡고, 여기에는 화면에 줄 값만 둔다.
 pub struct LevelState {
-    latest: watch::Sender<Option<LevelStatus>>,
+    latest: watch::Sender<Option<LevelProgress>>,
 }
 
 impl LevelState {
@@ -71,16 +72,46 @@ impl LevelState {
         }
     }
 
-    /// 지금 레벨. 진행 상황을 아직 불러오지 않았으면 끝날 때까지 기다린다.
-    pub async fn latest(&self) -> Option<LevelStatus> {
+    /// 지금 레벨과 경험치. 진행 상황을 아직 불러오지 않았으면 끝날 때까지 기다린다.
+    pub async fn latest(&self) -> Option<LevelProgress> {
         let mut receiver = self.latest.subscribe();
         let result = receiver.wait_for(Option::is_some).await;
         result.ok().and_then(|value| *value)
     }
 
-    /// 레벨을 바꾼다.
-    pub fn publish(&self, status: LevelStatus) {
-        self.latest.send_replace(Some(status));
+    /// 레벨과 경험치를 바꾼다.
+    pub fn publish(&self, progress: LevelProgress) {
+        self.latest.send_replace(Some(progress));
+    }
+}
+
+/// 지금 토큰 사용량. 앱 시작 때 저장한 사용량을 불러오기 전에는 `None`이다.
+/// 합계의 원본과 파일 저장은 `tasks::usage_tracker`가 맡고, 여기에는 화면에 줄 값만 둔다.
+pub struct UsageState {
+    latest: watch::Sender<Option<UsageStatus>>,
+}
+
+impl UsageState {
+    pub fn new() -> Self {
+        Self {
+            latest: watch::Sender::new(None),
+        }
+    }
+
+    /// 지금 사용량. 아직 불러오지 않았으면 끝날 때까지 기다린다.
+    pub async fn latest(&self) -> Option<UsageStatus> {
+        let mut receiver = self.latest.subscribe();
+        let result = receiver.wait_for(Option::is_some).await;
+        result.ok().and_then(|value| value.clone())
+    }
+
+    /// 사용량을 바꾼다. 앞 값과 다르면 true다.
+    pub fn publish(&self, status: UsageStatus) -> bool {
+        self.latest.send_if_modified(|current| {
+            let changed = current.as_ref() != Some(&status);
+            *current = Some(status);
+            changed
+        })
     }
 }
 

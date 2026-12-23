@@ -1,7 +1,8 @@
 use crate::hook::fs::ConfigFs;
 use crate::level::store::ProgressFs;
-use std::fs::{self, OpenOptions};
-use std::io;
+use crate::usage::store::UsageFs;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 /// 앱이 도는 OS의 파일 시스템. 경로는 그 OS의 표기 그대로다.
@@ -38,6 +39,30 @@ impl ProgressFs for NativeFs {
     }
 }
 
+impl UsageFs for NativeFs {
+    async fn read(&self, path: &Path) -> io::Result<Option<String>> {
+        ProgressFs::read(self, path).await
+    }
+
+    async fn write(&self, path: &Path, contents: &str) -> io::Result<()> {
+        ProgressFs::write(self, path, contents).await
+    }
+
+    async fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        ProgressFs::rename(self, from, to).await
+    }
+
+    async fn read_lines(
+        &self,
+        path: &Path,
+        offset: u64,
+        keep: fn(&str) -> bool,
+    ) -> io::Result<(Vec<String>, u64)> {
+        let path = path.to_path_buf();
+        blocking(move || read_lines(&path, offset, keep)).await
+    }
+}
+
 /// 파일 IO를 tokio 작업 스레드 밖에서 돌린다.
 pub async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> io::Result<T> + Send + 'static,
@@ -53,6 +78,35 @@ pub fn read_file(path: &Path) -> io::Result<Option<String>> {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
+    }
+}
+
+/// `offset`부터 줄바꿈으로 끝난 줄 가운데 `keep`이 true인 줄과 다음에 읽을 위치.
+/// 줄바꿈이 아직 없는 마지막 줄은 다음에 읽는다. 파일이 `offset`보다 짧으면 새로 쓰인 것으로 보고 처음부터 읽는다.
+fn read_lines(path: &Path, offset: u64, keep: fn(&str) -> bool) -> io::Result<(Vec<String>, u64)> {
+    let mut file = File::open(path)?;
+    let start = if file.metadata()?.len() < offset {
+        0
+    } else {
+        offset
+    };
+    file.seek(SeekFrom::Start(start))?;
+    let mut reader = BufReader::with_capacity(256 * 1024, file);
+    let mut kept = Vec::new();
+    let mut next = start;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = reader.read_until(b'\n', &mut line)?;
+        if line.last() != Some(&b'\n') {
+            return Ok((kept, next));
+        }
+        next += read as u64;
+        let text = String::from_utf8_lossy(&line);
+        let text = text.trim_end_matches(['\r', '\n']);
+        if keep(text) {
+            kept.push(text.to_owned());
+        }
     }
 }
 
@@ -117,4 +171,81 @@ fn permissions_for(path: &Path, mode: u32) -> io::Result<fs::Permissions> {
 #[cfg(not(unix))]
 fn permissions_for(path: &Path, _mode: u32) -> io::Result<fs::Permissions> {
     fs::metadata(path).map(|metadata| metadata.permissions())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::time::{Duration, Instant};
+
+    /// 테스트가 끝나면 지워지는 임시 파일.
+    struct TempFile(PathBuf);
+
+    impl TempFile {
+        fn new(name: &str, contents: &[u8]) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("namaste-{}-{name}.jsonl", std::process::id()));
+            fs::write(&path, contents).unwrap();
+            Self(path)
+        }
+
+        fn append(&self, contents: &[u8]) {
+            OpenOptions::new()
+                .append(true)
+                .open(&self.0)
+                .unwrap()
+                .write_all(contents)
+                .unwrap();
+        }
+    }
+
+    impl Drop for TempFile {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+
+    fn lines(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn fr_usage_006_continues_after_unfinished_last_line() {
+        let file = TempFile::new("continue", b"keep 1\nskip\r\nkeep 2\r\nkeep 3");
+        let keep = |line: &str| line.starts_with("keep");
+        let (first, next) = read_lines(&file.0, 0, keep).unwrap();
+        assert_eq!(first, lines(&["keep 1", "keep 2"]));
+        file.append(b" done\nkeep 4\n");
+        let (second, end) = read_lines(&file.0, next, keep).unwrap();
+        assert_eq!(second, lines(&["keep 3 done", "keep 4"]));
+        assert_eq!(read_lines(&file.0, end, keep).unwrap(), (Vec::new(), end));
+    }
+
+    #[test]
+    fn fr_usage_006_shorter_file_is_read_from_the_start() {
+        let file = TempFile::new("shorter", b"new\n");
+        assert_eq!(
+            read_lines(&file.0, 1_000, |_| true).unwrap(),
+            (lines(&["new"]), 4)
+        );
+    }
+
+    #[test]
+    fn fr_usage_006_missing_file_is_not_found() {
+        let error = read_lines(Path::new("/no/such/namaste.jsonl"), 0, |_| true).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn sc_usage_001_reads_50mb_within_3_seconds() {
+        let line = format!("{}\n", "x".repeat(50 * 1024 - 1));
+        let mut contents = line.repeat(1024).into_bytes();
+        contents.extend_from_slice(b"\"usage\"\n");
+        let file = TempFile::new("large", &contents);
+        let started = Instant::now();
+        let (kept, _) = read_lines(&file.0, 0, |line| line.contains("\"usage\"")).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert!(started.elapsed() < Duration::from_secs(3));
+    }
 }

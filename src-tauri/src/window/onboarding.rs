@@ -2,11 +2,12 @@
 //! 앱을 켜면 `tauri.conf.json`의 창 설정대로 만들어지고, 작은 창으로 넘어가면 없어진다. 그 뒤에는 메뉴 막대 아이콘으로 다시 만든다.
 
 use super::main::{desktop, display_of, place, window_rect};
+use crate::events::ONBOARDING_SHOWN;
 use crate::placement::{anchor_display, below_rect, pick_display, top_corner_rect, Rect};
 use crate::platform::LOGICAL_DESKTOP;
 use crate::tray;
 use std::time::{Duration, Instant};
-use tauri::{Manager, WebviewWindow, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
 
 /// 시작 설정 창의 label.
 pub const LABEL: &str = "onboarding";
@@ -63,6 +64,10 @@ pub fn show(app: &tauri::AppHandle) -> tauri::Result<()> {
     };
     if let Some(rect) = below_icon(app).or_else(|| top_corner(app, &window)) {
         let _ = place(&window, rect);
+    }
+    if !window.is_visible().unwrap_or(false) {
+        // 보이기 전에 알려 화면이 처음 보일 탭으로 먼저 바뀌게 한다
+        let _ = window.emit(ONBOARDING_SHOWN, ());
     }
     window.show()?;
     window.set_focus()

@@ -10,10 +10,11 @@ use tokio::sync::mpsc;
 /// 훅 서버를 띄우고 엔드포인트 파일을 쓴 뒤, 앱 시작 감지를 기다려 훅을 설치한다.
 /// 엔드포인트 파일을 먼저 써 두어 설치 직후의 훅도 이 서버에 닿게 한다.
 /// 서버를 열지 못해도 설치는 하고 결과를 보관해, 화면이 설치 결과를 기다리며 멈추지 않게 한다.
-/// 받은 이벤트는 renderer로 보내고 `level_events`로도 넘겨 경험치를 쌓게 한다.
+/// 받은 이벤트는 renderer로 보내고, `level_events`로 넘겨 경험치를 쌓고 `usage_events`로 넘겨 토큰을 세게 한다.
 pub fn spawn(
     app: tauri::AppHandle,
     level_events: mpsc::UnboundedSender<HookEvent>,
+    usage_events: mpsc::UnboundedSender<HookEvent>,
 ) -> tauri::async_runtime::JoinHandle<()> {
     tauri::async_runtime::spawn(async move {
         let server = start().await;
@@ -24,7 +25,8 @@ pub fn spawn(
         // 이벤트 내용은 디스크에 남기지 않는다. renderer로만 보낸다
         server::serve(listener, token, move |event| {
             let _ = app.emit(HOOK_EVENT, &event);
-            let _ = level_events.send(event);
+            let _ = level_events.send(event.clone());
+            let _ = usage_events.send(event);
         })
         .await;
     })

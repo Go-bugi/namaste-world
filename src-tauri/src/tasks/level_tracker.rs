@@ -1,6 +1,6 @@
-use crate::events::LEVEL_CHANGED;
+use crate::events::{LEVEL_CHANGED, LEVEL_PROGRESS};
 use crate::hook::domain::model::HookEvent;
-use crate::level::domain::level::{apply_unless_onboarding, level_of, LevelStatus};
+use crate::level::domain::level::{apply_unless_onboarding, progress_of};
 use crate::level::domain::progress::Progress;
 use crate::level::store;
 use crate::platform::NativeFs;
@@ -30,9 +30,8 @@ async fn run(app: tauri::AppHandle, mut events: mpsc::UnboundedReceiver<HookEven
         Some(path) => store::load(&NativeFs, path).await,
         None => Progress::default(),
     };
-    app.state::<LevelState>().publish(LevelStatus {
-        level: level_of(progress.xp_units),
-    });
+    app.state::<LevelState>()
+        .publish(progress_of(progress.xp_units));
 
     while let Some(first) = events.recv().await {
         // 몰려온 이벤트는 모두 반영한 뒤 한 번만 저장한다
@@ -50,10 +49,13 @@ async fn run(app: tauri::AppHandle, mut events: mpsc::UnboundedReceiver<HookEven
             next = events.try_recv().ok();
         }
         if progress.xp_units != before {
+            // 파일 쓰기를 기다리지 않고 화면부터 바꾼다
+            let shown = progress_of(progress.xp_units);
+            app.state::<LevelState>().publish(shown);
+            let _ = app.emit(LEVEL_PROGRESS, shown);
             save(path.as_ref(), &progress).await;
         }
         if let Some(status) = changed {
-            app.state::<LevelState>().publish(status);
             let _ = app.emit(LEVEL_CHANGED, status);
         }
     }

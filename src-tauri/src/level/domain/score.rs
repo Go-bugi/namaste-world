@@ -1,5 +1,7 @@
 use crate::hook::domain::model::HookEvent;
 
+/// 경험치 1점의 단위 수. 1단위는 0.05점이다.
+pub const UNITS_PER_POINT: u64 = 20;
 /// 질문 하나의 경험치. 경험치 1단위는 0.05점이라 0.5점이다.
 pub const QUESTION_UNITS: u64 = 10;
 /// 성공한 도구 사용 하나의 경험치(0.05점).
