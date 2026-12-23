@@ -1,6 +1,5 @@
-use crate::agent::domain::assemble::installed_path;
 use crate::agent::domain::model::{AgentKind, Environment};
-use crate::login::check::{check_login, LOGIN_CHECK_LIMIT};
+use crate::login::check::{installed_login, LOGIN_CHECK_LIMIT};
 use crate::login::domain::model::{LoginFailure, LoginStatus};
 use crate::platform::{self, AgentCli};
 use crate::state::{AgentDetection, ShellEnvState};
@@ -14,16 +13,12 @@ pub async fn agent_login_status(
     detection: tauri::State<'_, AgentDetection>,
     shell_env: tauri::State<'_, ShellEnvState>,
 ) -> Result<LoginStatus, ()> {
-    let path = detection
-        .latest()
-        .await
-        .and_then(|detection| installed_path(&detection, agent, &environment));
-    let Some(path) = path else {
+    let Some(detection) = detection.latest().await else {
         return Ok(LoginStatus::Failed {
             reason: LoginFailure::NotInstalled,
         });
     };
     // 감지 때 읽은 환경을 쓴다. 셸을 다시 띄우지 않는다(FR-AGENT-015)
     let host = AgentCli::new(shell_env.env_or(platform::app_env));
-    Ok(check_login(&host, agent, &environment, &path, LOGIN_CHECK_LIMIT).await)
+    Ok(installed_login(&host, &detection, agent, &environment, LOGIN_CHECK_LIMIT).await)
 }

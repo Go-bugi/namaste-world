@@ -4,6 +4,7 @@ use crate::level::domain::level::LevelProgress;
 use crate::model::domain::model::Selection;
 use crate::shell::model::{ShellEnv, ShellKind};
 use crate::usage::domain::model::UsageStatus;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tokio::sync::watch;
 
@@ -176,6 +177,23 @@ impl ShellEnvState {
             .lock()
             .ok()
             .and_then(|current| current.as_ref().map(|(shell, _)| *shell))
+    }
+}
+
+/// 이번 실행에서 시작 설정 창을 한 번이라도 보였는지. 앱을 켤 때 숨긴 채 만든 창을 없애도 되는지 정하는 데 쓴다.
+pub struct OnboardingShown(AtomicBool);
+
+impl OnboardingShown {
+    pub fn new() -> Self {
+        Self(AtomicBool::new(false))
+    }
+
+    pub fn get(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    pub fn mark(&self) {
+        self.0.store(true, Ordering::SeqCst);
     }
 }
 

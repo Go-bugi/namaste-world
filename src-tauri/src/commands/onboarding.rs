@@ -19,17 +19,17 @@ pub struct SetupState {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<Selection>,
-    /// 이번 실행에서 시작 설정을 마쳤다.
+    /// 이번 실행에서 시작 설정을 마쳤거나, 저장한 값으로 바로 작은 창을 열었다.
     pub finished_this_run: bool,
 }
 
-/// 저장한 선택과 이번 실행에서 시작 설정을 마쳤는지. 저장 파일이 없거나 깨졌으면 `selection`이 없다.
+/// 저장한 선택과 이번 실행에서 작은 창으로 넘어갔는지. 저장 파일이 없거나 깨졌으면 `selection`이 없다.
 #[tauri::command]
 pub async fn setup_state(
     app: tauri::AppHandle,
     state: tauri::State<'_, SelectionState>,
 ) -> Result<SetupState, ()> {
-    // 선택은 작은 창으로 넘어갈 때 보관된다
+    // 선택은 시작 설정을 마치거나 저장한 값으로 바로 작은 창을 열 때 보관된다
     let finished_this_run = state.get().is_some();
     Ok(SetupState {
         selection: load_selection(&app, &state).await,

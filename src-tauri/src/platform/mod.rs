@@ -47,9 +47,17 @@ pub const LOGICAL_DESKTOP: bool = true;
 #[cfg(not(target_os = "macos"))]
 pub const LOGICAL_DESKTOP: bool = false;
 
-/// macOS가 아니면 창 이벤트는 기본 동작을 따른다.
+/// 작은 창을 닫으면 앱을 끝낸다. 숨은 시작 설정 창이 남아 있으면 마지막 창이 아니라서 저절로 끝나지 않는다(FR-WINDOW-007).
+/// 창이 없어질 때가 아니라 닫기 요청을 받을 때 끝낸다. 작은 창을 여는 데 실패해 없앨 때는 끝내면 안 되기 때문이다.
 #[cfg(not(target_os = "macos"))]
-pub fn on_window_event(_window: &tauri::Window, _event: &tauri::WindowEvent) {}
+pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    use tauri::Manager;
+    if matches!(event, tauri::WindowEvent::CloseRequested { .. })
+        && crate::placement::quits_when_closed(window.label())
+    {
+        window.app_handle().exit(0);
+    }
+}
 
 /// macOS가 아니면 데스크톱과 전체 화면을 따로 다루지 않는다. 항상 위 설정만으로 창 모드 전체 화면 위에 뜬다.
 #[cfg(not(target_os = "macos"))]

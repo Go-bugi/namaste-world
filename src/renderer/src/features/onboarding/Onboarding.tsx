@@ -314,7 +314,9 @@ function Onboarding(): React.JSX.Element {
     <main className="onboarding">
       <header className="onboarding-header">
         <h1>시작 설정</h1>
-        {shellSetup !== undefined && <StepIndicator items={indicators(stepper)} />}
+        {shellSetup !== undefined && (
+          <StepIndicator items={indicators(stepper)} current={current} />
+        )}
       </header>
       <div className="onboarding-body">
         {current === 'shell' && hasShellStep && selectedShell !== undefined && (

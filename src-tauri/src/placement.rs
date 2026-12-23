@@ -1,6 +1,8 @@
 //! 창을 어느 모니터의 어디에 둘지 정한다. IO가 없어 Tauri 없이 테스트한다.
 //! 좌표는 모두 물리 픽셀이고, 배율은 모니터마다 다르다.
 
+use crate::login::domain::model::LoginStatus;
+
 /// 물리 픽셀 사각형. `x`, `y`는 왼쪽 위 모서리다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
@@ -126,6 +128,18 @@ pub fn window_to_show(main_exists: bool) -> &'static str {
     } else {
         "onboarding"
     }
+}
+
+/// 앱을 켤 때 열 창. `login`은 저장한 에이전트의 로그인 확인 결과이고, 저장한 선택이 없거나 읽을 수 없으면 None이다.
+/// 로그인됨(방식은 상관없음)이면 "main", 로그인 안 됨, 확인 실패, None이면 "onboarding"(FR-START-001).
+pub fn startup_window(login: Option<&LoginStatus>) -> &'static str {
+    window_to_show(matches!(login, Some(LoginStatus::LoggedIn { .. })))
+}
+
+/// 사용자가 `label` 창을 닫았을 때 앱을 끝내야 하는가. 창을 닫으면 숨기기만 하는 macOS에서는 쓰지 않는다.
+/// 작은 창이면 다른 창이 남아 있어도 true다(FR-WINDOW-007).
+pub fn quits_when_closed(label: &str) -> bool {
+    label == "main"
 }
 
 /// `anchor` 창 옆에 둘 `size`(논리 크기) 창의 사각형. `display`는 anchor가 있는 모니터다.
@@ -1082,5 +1096,289 @@ mod tray_anchor_tests {
         let icon = rect(1000, 0, 24, 25);
 
         assert_eq!(below_rect(&d, icon, PANEL, GAP), rect(832, 25, 360, 475));
+    }
+}
+
+#[cfg(test)]
+mod quit_tests {
+    use super::*;
+
+    #[test]
+    fn fr_window_007_closing_small_window_quits() {
+        assert!(quits_when_closed("main"));
+    }
+
+    #[test]
+    fn fr_window_007_closing_onboarding_does_not_quit() {
+        assert!(!quits_when_closed("onboarding"));
+    }
+
+    #[test]
+    fn fr_window_007_closing_recap_does_not_quit() {
+        assert!(!quits_when_closed("recap"));
+    }
+}
+
+#[cfg(test)]
+mod fr_start_014_tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    const SIZE: (f64, f64) = (360.0, 600.0);
+    const GAP: f64 = 4.0;
+    const MARGIN: f64 = 8.0;
+
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    fn display(bounds: Rect, work_area: Rect, scale: f64) -> Display {
+        Display {
+            bounds,
+            work_area,
+            scale,
+        }
+    }
+
+    /// 메뉴 막대 24pt가 위에 있는 1440×900 모니터(논리 좌표라 배율 1)
+    fn mac() -> Display {
+        display(rect(0, 0, 1440, 900), rect(0, 24, 1440, 876), 1.0)
+    }
+
+    #[test]
+    fn fr_start_014_opens_centered_below_menu_bar_icon() {
+        // 배율 2: 물리 (2000, 0) 48×48 = 논리 (1000, 0) 24×24, 가운데 1012
+        let displays = [mac()];
+        let (index, icon) = anchor_display(&displays, &[2.0], rect(2000, 0, 48, 48)).unwrap();
+
+        // x = 1012 - 180, y = 24 + 4
+        assert_eq!(
+            below_rect(&displays[index], icon, SIZE, GAP),
+            rect(832, 28, 360, 600)
+        );
+    }
+
+    #[test]
+    fn fr_start_014_icon_near_right_edge_moves_window_left_into_work_area() {
+        // 가운데를 맞추면 오른쪽 끝이 1412 + 180 = 1592라 1440을 넘는다
+        assert_eq!(
+            below_rect(&mac(), rect(1400, 0, 24, 24), SIZE, GAP),
+            rect(1080, 28, 360, 600)
+        );
+    }
+
+    #[test]
+    fn fr_start_014_bottom_taskbar_opens_above_icon() {
+        // 작업 표시줄 48px이 아래에 있음. 아이콘 위로 띄우면 작업 표시줄에 걸리므로 작업 영역 아래 끝에 맞춘다
+        let d = display(rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1032), 1.0);
+        let icon = rect(1600, 1044, 24, 24);
+
+        // x = 1612 - 180, y = 1032 - 600
+        assert_eq!(below_rect(&d, icon, SIZE, GAP), rect(1432, 432, 360, 600));
+    }
+
+    #[test]
+    fn fr_start_014_window_above_icon_keeps_gap() {
+        // 작업 영역 안의 아이콘이라 위로 띄워도 걸리는 것이 없다
+        let d = display(rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1032), 1.0);
+        let icon = rect(1600, 950, 24, 24);
+
+        // y = 950 - 4 - 600
+        assert_eq!(below_rect(&d, icon, SIZE, GAP), rect(1432, 346, 360, 600));
+    }
+
+    #[test]
+    fn fr_start_014_secondary_display_in_logical_coordinates() {
+        // 배율 2인 주 모니터 오른쪽에 배율 1인 보조 모니터
+        let displays = [
+            mac(),
+            display(rect(1440, 0, 2560, 1440), rect(1440, 24, 2560, 1416), 1.0),
+        ];
+        let (index, icon) = anchor_display(&displays, &[2.0, 1.0], rect(3400, 0, 24, 24)).unwrap();
+
+        assert_eq!(index, 1);
+        // x = 3412 - 180
+        assert_eq!(
+            below_rect(&displays[index], icon, SIZE, GAP),
+            rect(3232, 28, 360, 600)
+        );
+    }
+
+    #[test]
+    fn fr_start_014_secondary_display_uses_its_own_scale() {
+        // 물리 좌표. 배율 1인 주 모니터 오른쪽에 배율 1.5인 보조 모니터, 작업 표시줄은 위쪽
+        let displays = [
+            display(rect(0, 0, 1920, 1080), rect(0, 40, 1920, 1040), 1.0),
+            display(rect(1920, 0, 3840, 2160), rect(1920, 60, 3840, 2100), 1.5),
+        ];
+        let (index, icon) = anchor_display(&displays, &[1.0, 1.0], rect(4000, 0, 36, 60)).unwrap();
+
+        assert_eq!(index, 1);
+        // 크기 540×900, 간격 6. x = 4018 - 270, y = 60 + 6
+        assert_eq!(
+            below_rect(&displays[index], icon, SIZE, GAP),
+            rect(3748, 66, 540, 900)
+        );
+    }
+
+    #[test]
+    fn fr_start_014_unknown_icon_opens_top_right_with_margin() {
+        // x = 1440 - 8 - 360, y = 24 + 8
+        assert_eq!(
+            top_corner_rect(&mac(), SIZE, MARGIN),
+            rect(1072, 32, 360, 600)
+        );
+    }
+
+    #[test]
+    fn fr_start_014_unknown_icon_margin_follows_scale() {
+        let d = display(rect(0, 0, 3840, 2160), rect(0, 0, 3840, 2064), 1.5);
+
+        // 크기 540×900, 여백 12. x = 3840 - 12 - 540
+        assert_eq!(top_corner_rect(&d, SIZE, MARGIN), rect(3288, 12, 540, 900));
+    }
+
+    fn scale() -> impl Strategy<Value = f64> {
+        prop_oneof![Just(1.0), Just(1.25), Just(1.5), Just(2.0), Just(3.0)]
+    }
+
+    proptest! {
+        #[test]
+        fn fr_start_014_never_leaves_work_area(
+            (x, y) in (-4000i32..4000, -4000i32..4000),
+            (width, height) in (1u32..4000, 1u32..4000),
+            scale in scale(),
+            (icon_x, icon_y) in (-5000i32..9000, -5000i32..9000),
+            (icon_width, icon_height) in (1u32..200, 1u32..200),
+        ) {
+            let area = rect(x, y, width, height);
+            let icon = rect(icon_x, icon_y, icon_width, icon_height);
+            let got = below_rect(&display(area, area, scale), icon, SIZE, GAP);
+
+            prop_assert!(got.x >= x && got.y >= y);
+            prop_assert!(got.x as i64 + got.width as i64 <= x as i64 + width as i64);
+            prop_assert!(got.y as i64 + got.height as i64 <= y as i64 + height as i64);
+        }
+
+        #[test]
+        fn fr_start_014_centered_with_gap_whenever_it_fits_below(
+            // 1440 너비에서 360 창이 좌우로 벗어나지 않는 아이콘 위치
+            icon_x in 180i32..1200,
+            half_width in 1u32..30,
+        ) {
+            let icon = rect(icon_x, 0, half_width * 2, 24);
+            let got = below_rect(&mac(), icon, SIZE, GAP);
+
+            prop_assert_eq!(got, rect(icon_x + half_width as i32 - 180, 28, 360, 600));
+        }
+    }
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    use crate::login::domain::model::{LoginFailure, LoginMethod};
+    use proptest::prelude::*;
+
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    fn display(bounds: Rect, work_area: Rect) -> Display {
+        Display {
+            bounds,
+            work_area,
+            scale: 1.0,
+        }
+    }
+
+    /// 보조 모니터(0번)와 주 모니터(1번)
+    fn displays() -> [Display; 2] {
+        [
+            display(rect(1920, 0, 2560, 1440), rect(1920, 0, 2560, 1400)),
+            display(rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040)),
+        ]
+    }
+
+    #[test]
+    fn fr_start_001_no_saved_selection_opens_onboarding() {
+        assert_eq!(startup_window(None), "onboarding");
+    }
+
+    #[test]
+    fn fr_start_001_logged_in_opens_main_whatever_the_method() {
+        for method in [
+            None,
+            Some(LoginMethod::Subscription),
+            Some(LoginMethod::ApiKey),
+            Some(LoginMethod::Cloud),
+            Some(LoginMethod::Other),
+        ] {
+            assert_eq!(
+                startup_window(Some(&LoginStatus::LoggedIn { method })),
+                "main",
+                "{method:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn fr_start_001_logged_out_opens_onboarding() {
+        assert_eq!(startup_window(Some(&LoginStatus::LoggedOut)), "onboarding");
+    }
+
+    #[test]
+    fn fr_start_001_failed_check_opens_onboarding_whatever_the_reason() {
+        for reason in [
+            LoginFailure::NotInstalled,
+            LoginFailure::LaunchFailed,
+            LoginFailure::Timeout,
+            LoginFailure::UnreadableOutput,
+        ] {
+            assert_eq!(
+                startup_window(Some(&LoginStatus::Failed { reason })),
+                "onboarding",
+                "{reason:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn fr_window_003_direct_launch_opens_in_primary_display_corner() {
+        let displays = displays();
+        let nowhere = rect(-9000, -9000, 10, 10);
+
+        let index = pick_display(&displays, nowhere, Some(1)).unwrap();
+
+        assert_eq!(index, 1);
+        // x = 1920 - 16 - 320, y = 1040 - 16 - 320
+        assert_eq!(
+            corner_rect(&displays[index], (320.0, 320.0), 16.0),
+            rect(1584, 704, 320, 320)
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn fr_window_003_window_outside_every_display_picks_primary(
+            x in -9000i32..-1000,
+            y in -9000i32..9000,
+            primary in 0usize..2,
+        ) {
+            prop_assert_eq!(
+                pick_display(&displays(), rect(x, y, 320, 320), Some(primary)),
+                Some(primary)
+            );
+        }
     }
 }

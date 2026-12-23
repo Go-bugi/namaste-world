@@ -30,6 +30,18 @@ pub fn effective_shell(saved: Option<ShellKind>, git_bash_available: bool) -> Sh
     }
 }
 
+/// 앱을 켤 때 바로 감지한다면 그때 쓸 셸. 감지하지 않으면 None(FR-AGENT-007).
+/// `always`(macOS)면 저장한 선택과 상관없이 감지한다. 아니면(Windows) `has_selection`일 때만 감지한다.
+/// 셸은 `effective_shell`과 같다. macOS는 셸을 고르지 않아 이 값을 쓰지 않는다.
+pub fn startup_shell(
+    always: bool,
+    has_selection: bool,
+    saved: Option<ShellKind>,
+    git_bash_available: bool,
+) -> Option<ShellKind> {
+    (always || has_selection).then(|| effective_shell(saved, git_bash_available))
+}
+
 /// 선택지. [PowerShell, Cmd] 뒤에 Git Bash가 있으면 GitBash(FR-START-011).
 pub fn shell_options(git_bash_available: bool) -> Vec<ShellKind> {
     let git_bash = git_bash_available.then_some(ShellKind::GitBash);
@@ -371,5 +383,79 @@ mod tests {
             got,
             vec!["C:\\Program Files\\Git\\bin\\bash.exe".to_string()]
         );
+    }
+
+    // startup_shell
+
+    const SAVED: [Option<ShellKind>; 4] = [
+        None,
+        Some(ShellKind::PowerShell),
+        Some(ShellKind::Cmd),
+        Some(ShellKind::GitBash),
+    ];
+
+    #[test]
+    fn fr_agent_007_windows_without_selection_does_not_detect_at_startup() {
+        for saved in SAVED {
+            for available in [true, false] {
+                assert_eq!(
+                    startup_shell(false, false, saved, available),
+                    None,
+                    "{saved:?}, {available}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fr_agent_007_windows_with_selection_detects_with_saved_git_bash() {
+        assert_eq!(
+            startup_shell(false, true, Some(ShellKind::GitBash), true),
+            Some(ShellKind::GitBash)
+        );
+    }
+
+    #[test]
+    fn fr_start_013_windows_with_selection_detects_with_saved_powershell() {
+        assert_eq!(
+            startup_shell(false, true, Some(ShellKind::PowerShell), true),
+            Some(ShellKind::PowerShell)
+        );
+    }
+
+    #[test]
+    fn fr_agent_007_saved_git_bash_removed_detects_with_powershell() {
+        assert_eq!(
+            startup_shell(false, true, Some(ShellKind::GitBash), false),
+            Some(ShellKind::PowerShell)
+        );
+    }
+
+    #[test]
+    fn fr_agent_007_windows_with_selection_uses_effective_shell() {
+        for saved in SAVED {
+            for available in [true, false] {
+                assert_eq!(
+                    startup_shell(false, true, saved, available),
+                    Some(effective_shell(saved, available)),
+                    "{saved:?}, {available}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fr_agent_007_macos_always_detects_at_startup() {
+        for has_selection in [true, false] {
+            for saved in SAVED {
+                for available in [true, false] {
+                    assert_eq!(
+                        startup_shell(true, has_selection, saved, available),
+                        Some(effective_shell(saved, available)),
+                        "{has_selection}, {saved:?}, {available}"
+                    );
+                }
+            }
+        }
     }
 }

@@ -1,7 +1,8 @@
 use super::domain::model::{LoginFailure, LoginStatus};
 use super::domain::parse::{claude_status, codex_status};
 use super::host::{LoginHost, CLAUDE_STATUS_ARGS, CODEX_STATUS_ARGS};
-use crate::agent::domain::model::{AgentKind, Environment};
+use crate::agent::domain::assemble::installed_path;
+use crate::agent::domain::model::{AgentKind, Detection, Environment};
 use std::time::Duration;
 
 /// 로그인 상태 확인 한 번의 상한. SC-AGENT-002
@@ -31,6 +32,23 @@ pub async fn check_login(
         AgentKind::Codex => codex_status(&output.stdout, &output.stderr),
     };
     status.unwrap_or_else(|| failed(LoginFailure::UnreadableOutput))
+}
+
+/// 감지 결과에서 `agent`와 `environment`가 같고 설치됨인 항목을 찾아 그 실행 파일로 로그인 상태를 확인한다.
+/// 그런 항목이 없으면 CLI를 실행하지 않고 `NotInstalled` 실패를 준다. 그 밖의 결과와 시간 제한은 `check_login`과 같다.
+pub async fn installed_login(
+    host: &impl LoginHost,
+    detection: &Detection,
+    agent: AgentKind,
+    environment: &Environment,
+    limit: Duration,
+) -> LoginStatus {
+    match installed_path(detection, agent, environment) {
+        Some(path) => check_login(host, agent, environment, &path, limit).await,
+        None => LoginStatus::Failed {
+            reason: LoginFailure::NotInstalled,
+        },
+    }
 }
 
 #[cfg(test)]
@@ -344,5 +362,333 @@ mod tests {
         )
         .await;
         assert_eq!(other_environment, failed(LoginFailure::LaunchFailed));
+    }
+}
+
+#[cfg(test)]
+mod installed_login_tests {
+    use super::*;
+    use crate::agent::domain::model::{AgentEntry, AgentStatus, FailureReason};
+    use crate::login::domain::model::LoginMethod;
+    use crate::login::host::CliOutput;
+    use tokio::time::Instant;
+
+    const CLAUDE_LOGGED_IN: &str =
+        r#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}"#;
+    const CLAUDE_LOGGED_OUT: &str =
+        r#"{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}"#;
+
+    /// `path`를 `environment`에서 부르면 `reply`로 답한다. `reply`가 None이면 끝나지 않는다.
+    /// 다르게 불리면 테스트를 실패시킨다.
+    struct OnlyHost {
+        environment: Environment,
+        path: &'static str,
+        reply: Option<CliOutput>,
+    }
+
+    impl LoginHost for OnlyHost {
+        async fn run(
+            &self,
+            environment: &Environment,
+            path: &str,
+            _args: &[&str],
+        ) -> Option<CliOutput> {
+            assert_eq!((environment, path), (&self.environment, self.path));
+            match self.reply.clone() {
+                Some(output) => Some(output),
+                None => std::future::pending().await,
+            }
+        }
+    }
+
+    /// CLI를 띄우지 못하는 호스트.
+    struct BrokenHost;
+
+    impl LoginHost for BrokenHost {
+        async fn run(&self, _: &Environment, _: &str, _: &[&str]) -> Option<CliOutput> {
+            None
+        }
+    }
+
+    /// CLI를 실행하면 안 되는 경우에 쓴다.
+    struct NeverRun;
+
+    impl LoginHost for NeverRun {
+        async fn run(
+            &self,
+            environment: &Environment,
+            path: &str,
+            _: &[&str],
+        ) -> Option<CliOutput> {
+            panic!("CLI를 실행함: {environment:?} {path}")
+        }
+    }
+
+    fn output(stdout: &str, stderr: &str) -> Option<CliOutput> {
+        Some(CliOutput {
+            stdout: stdout.to_string(),
+            stderr: stderr.to_string(),
+        })
+    }
+
+    fn wsl(distro: &str) -> Environment {
+        Environment::Wsl {
+            distro: distro.to_string(),
+        }
+    }
+
+    fn entry(agent: AgentKind, environment: Environment, status: AgentStatus) -> AgentEntry {
+        AgentEntry {
+            agent,
+            environment,
+            status,
+        }
+    }
+
+    fn installed(path: &str) -> AgentStatus {
+        AgentStatus::Installed {
+            path: path.to_string(),
+            version: "1.0.0".to_string(),
+        }
+    }
+
+    fn detection(entries: Vec<AgentEntry>) -> Detection {
+        Detection {
+            entries,
+            shell_env_failure: None,
+        }
+    }
+
+    fn mac_claude() -> Detection {
+        detection(vec![entry(
+            AgentKind::Claude,
+            Environment::Macos,
+            installed("/opt/claude"),
+        )])
+    }
+
+    fn mac_claude_host(reply: Option<CliOutput>) -> OnlyHost {
+        OnlyHost {
+            environment: Environment::Macos,
+            path: "/opt/claude",
+            reply,
+        }
+    }
+
+    async fn check_mac_claude(host: &impl LoginHost) -> LoginStatus {
+        installed_login(
+            host,
+            &mac_claude(),
+            AgentKind::Claude,
+            &Environment::Macos,
+            LOGIN_CHECK_LIMIT,
+        )
+        .await
+    }
+
+    const NOT_INSTALLED: LoginStatus = LoginStatus::Failed {
+        reason: LoginFailure::NotInstalled,
+    };
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_installed_and_logged_in_agent_is_logged_in() {
+        let host = mac_claude_host(output(CLAUDE_LOGGED_IN, ""));
+
+        assert_eq!(
+            check_mac_claude(&host).await,
+            LoginStatus::LoggedIn {
+                method: Some(LoginMethod::Subscription)
+            }
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_installed_but_logged_out_agent_is_logged_out() {
+        let host = mac_claude_host(output(CLAUDE_LOGGED_OUT, ""));
+
+        assert_eq!(check_mac_claude(&host).await, LoginStatus::LoggedOut);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_login_check_timeout_is_failed_at_the_limit() {
+        let started = Instant::now();
+
+        assert_eq!(
+            check_mac_claude(&mac_claude_host(None)).await,
+            LoginStatus::Failed {
+                reason: LoginFailure::Timeout
+            }
+        );
+        assert_eq!(started.elapsed().as_secs(), LOGIN_CHECK_LIMIT.as_secs());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_login_check_error_is_failed() {
+        assert_eq!(
+            check_mac_claude(&BrokenHost).await,
+            LoginStatus::Failed {
+                reason: LoginFailure::LaunchFailed
+            }
+        );
+        assert_eq!(
+            check_mac_claude(&mac_claude_host(output("Usage: claude [options]", ""))).await,
+            LoginStatus::Failed {
+                reason: LoginFailure::UnreadableOutput
+            }
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_removed_agent_is_not_installed_even_if_another_agent_is() {
+        let detection = detection(vec![
+            entry(
+                AgentKind::Claude,
+                Environment::Macos,
+                installed("/opt/claude"),
+            ),
+            entry(
+                AgentKind::Codex,
+                Environment::Macos,
+                AgentStatus::NotInstalled,
+            ),
+        ]);
+
+        let got = installed_login(
+            &NeverRun,
+            &detection,
+            AgentKind::Codex,
+            &Environment::Macos,
+            LOGIN_CHECK_LIMIT,
+        )
+        .await;
+
+        assert_eq!(got, NOT_INSTALLED);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_failed_detection_does_not_run_cli() {
+        for reason in [
+            FailureReason::Timeout,
+            FailureReason::VersionUnreadable,
+            FailureReason::EnvironmentError {
+                message: "wsl.exe failed".to_string(),
+            },
+        ] {
+            let detection = detection(vec![entry(
+                AgentKind::Claude,
+                Environment::Windows,
+                AgentStatus::Failed { reason },
+            )]);
+
+            let got = installed_login(
+                &NeverRun,
+                &detection,
+                AgentKind::Claude,
+                &Environment::Windows,
+                LOGIN_CHECK_LIMIT,
+            )
+            .await;
+
+            assert_eq!(got, NOT_INSTALLED, "{detection:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_stopped_wsl_does_not_run_cli() {
+        let detection = detection(vec![
+            entry(
+                AgentKind::Codex,
+                Environment::Windows,
+                installed("C:\\codex.exe"),
+            ),
+            entry(AgentKind::Codex, wsl("Ubuntu"), AgentStatus::Stopped),
+        ]);
+
+        let got = installed_login(
+            &NeverRun,
+            &detection,
+            AgentKind::Codex,
+            &wsl("Ubuntu"),
+            LOGIN_CHECK_LIMIT,
+        )
+        .await;
+
+        assert_eq!(got, NOT_INSTALLED);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_agent_only_in_another_environment_is_not_installed() {
+        let detection = detection(vec![
+            entry(
+                AgentKind::Codex,
+                Environment::Windows,
+                installed("C:\\codex.exe"),
+            ),
+            entry(AgentKind::Codex, wsl("Debian"), installed("/usr/bin/codex")),
+        ]);
+
+        let got = installed_login(
+            &NeverRun,
+            &detection,
+            AgentKind::Codex,
+            &wsl("Ubuntu"),
+            LOGIN_CHECK_LIMIT,
+        )
+        .await;
+
+        assert_eq!(got, NOT_INSTALLED);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_empty_detection_is_not_installed() {
+        let got = installed_login(
+            &NeverRun,
+            &detection(vec![]),
+            AgentKind::Claude,
+            &Environment::Macos,
+            LOGIN_CHECK_LIMIT,
+        )
+        .await;
+
+        assert_eq!(got, NOT_INSTALLED);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fr_start_001_runs_only_the_saved_agent_of_the_saved_environment() {
+        let detection = detection(vec![
+            entry(
+                AgentKind::Claude,
+                wsl("Ubuntu"),
+                installed("/usr/bin/claude"),
+            ),
+            entry(
+                AgentKind::Codex,
+                Environment::Windows,
+                installed("C:\\codex.exe"),
+            ),
+            entry(AgentKind::Codex, wsl("Debian"), installed("/debian/codex")),
+            entry(AgentKind::Codex, wsl("Ubuntu"), installed("/ubuntu/codex")),
+        ]);
+        let host = OnlyHost {
+            environment: wsl("Ubuntu"),
+            path: "/ubuntu/codex",
+            reply: output("", "Logged in using ChatGPT\n"),
+        };
+
+        let got = installed_login(
+            &host,
+            &detection,
+            AgentKind::Codex,
+            &wsl("Ubuntu"),
+            LOGIN_CHECK_LIMIT,
+        )
+        .await;
+
+        assert_eq!(
+            got,
+            LoginStatus::LoggedIn {
+                method: Some(LoginMethod::Subscription)
+            }
+        );
     }
 }

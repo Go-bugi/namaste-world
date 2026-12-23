@@ -70,14 +70,14 @@ pub fn apply(xp_units: u64, event: &HookEvent) -> (u64, Option<LevelStatus>) {
     (next, changed)
 }
 
-/// 시작 설정 창이 열려 있으면(`onboarding_open`) 이벤트를 반영하지 않고 `(xp_units, None)`,
-/// 아니면 `apply`와 같다.
+/// 이번 실행에서 시작 설정을 아직 마치지 않았으면(`setup_pending`) 이벤트를 반영하지 않고 `(xp_units, None)`,
+/// 마쳤으면 `apply`와 같다. 마친 뒤 시작 설정 창을 다시 열어도 센다(FR-LEVEL-007).
 pub fn apply_unless_onboarding(
-    onboarding_open: bool,
+    setup_pending: bool,
     xp_units: u64,
     event: &HookEvent,
 ) -> (u64, Option<LevelStatus>) {
-    if onboarding_open {
+    if setup_pending {
         return (xp_units, None);
     }
     apply(xp_units, event)
@@ -364,5 +364,25 @@ mod tests {
             let (lo, hi) = (progress_of(a.min(b)), progress_of(a.max(b)));
             prop_assert!(lo.level < hi.level || lo.percent <= hi.percent);
         }
+    }
+
+    #[test]
+    fn fr_level_007_relaunch_keeps_saved_xp_until_setup_is_finished() {
+        // 지난 실행에서 쌓은 100점 = 2,000단위
+        assert_eq!(
+            apply_unless_onboarding(true, 2_000, &question()),
+            (2_000, None)
+        );
+    }
+
+    #[test]
+    fn fr_level_007_counts_only_questions_after_setup_is_finished() {
+        let (xp, _) = apply_unless_onboarding(true, 0, &question());
+        let (xp, _) = apply_unless_onboarding(false, xp, &question());
+        // 마친 뒤에는 시작 설정 창을 다시 열어도 setup_pending이 false라 계속 센다
+        let (xp, _) = apply_unless_onboarding(false, xp, &question());
+
+        // 마친 뒤의 질문 둘만 0.5점(10단위)씩
+        assert_eq!(xp, 20);
     }
 }

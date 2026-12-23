@@ -35,9 +35,9 @@ pub fn run() {
         .manage(state::SelectionState::new())
         .manage(state::ShellEnvState::new())
         .manage(state::WindowSwitch::new())
+        .manage(state::OnboardingShown::new())
         .manage(state::RecapVideoState::new())
         .setup(|app| {
-            tasks::agent_detection::spawn_startup_detection(app.handle().clone());
             let level_events = tasks::level_tracker::spawn(app.handle().clone());
             let usage_events = tasks::usage_tracker::spawn(app.handle().clone());
             tasks::hook_server::spawn(app.handle().clone(), level_events, usage_events);
@@ -46,8 +46,8 @@ pub fn run() {
             if let Err(error) = tray::create(app.handle()) {
                 eprintln!("메뉴 막대 아이콘을 만들지 못했습니다: {error}");
             }
-            // 시작 설정 창은 숨긴 채 만들어지므로 메뉴 막대 아이콘이 놓인 뒤 그 아래로 옮겨 보인다
-            tauri::async_runtime::spawn(window::onboarding::show_at_startup(app.handle().clone()));
+            // 시작 설정 창은 숨긴 채 만들어진다. 저장한 에이전트를 확인해 작은 창과 시작 설정 창 중 하나를 연다
+            tasks::startup::spawn(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

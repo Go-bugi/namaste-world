@@ -5,6 +5,7 @@ import {
   navigation,
   nextStep,
   prevStep,
+  reachedSteps,
   stepsFor,
   type StepId,
   type StepperInput,
@@ -506,6 +507,55 @@ describe('navigation', () => {
         canPrev: false,
         canNext: false,
       });
+    },
+  );
+});
+
+describe('reachedSteps', () => {
+  it('FR-START-002 시나리오 1: macOS에서 창이 열리면 첫 칸만 칠한다', () => {
+    expect(reachedSteps(MAC, 'detect')).toEqual(['detect']);
+  });
+
+  it('FR-START-002 시나리오 3: 선택 단계에서는 선택 단계의 칸까지 칠한다', () => {
+    expect(reachedSteps(MAC, 'select')).toEqual(['detect', 'install', 'select']);
+  });
+
+  it('FR-START-002 시나리오 5: 훅 설치 단계로 넘어가면 훅 설치 단계의 칸까지 칠한다', () => {
+    expect(reachedSteps(MAC, 'install')).toEqual(['detect', 'install']);
+  });
+
+  it('FR-START-002 시나리오 6: 로그인 확인 단계에서 이전으로 가면 선택 단계의 칸까지만 칠한다', () => {
+    expect(reachedSteps(MAC, 'login')).toEqual(MAC);
+    expect(prevStep(MAC, 'login')).toBe('select');
+    expect(reachedSteps(MAC, 'select')).not.toContain('login');
+  });
+
+  it('FR-START-002 시나리오 7: Windows에서 창이 열리면 셸 선택 칸만 칠한다', () => {
+    expect(reachedSteps(WIN, 'shell')).toEqual(['shell']);
+  });
+
+  it('FR-START-002 시나리오 8: Windows에서 감지 단계로 넘어가면 감지 단계의 칸까지 칠한다', () => {
+    expect(reachedSteps(WIN, 'detect')).toEqual(['shell', 'detect']);
+  });
+
+  it('FR-START-002 시나리오 9: 감지 단계에서 훅 설치가 먼저 끝나도 감지 칸만 칠하고 훅 설치의 상태는 끝남이다', () => {
+    const input = at('detect');
+
+    expect(reachedSteps(input.steps, input.current)).toEqual(['detect']);
+    expect(statusOf(input, 'install')?.status).toBe('done');
+  });
+
+  it('FR-START-002: 단계 목록에 없는 단계면 아무 칸도 칠하지 않는다', () => {
+    expect(reachedSteps(MAC, 'shell')).toEqual([]);
+  });
+
+  test.prop([stepsArb.chain((steps) => fc.tuple(fc.constant(steps), fc.constantFrom(...steps)))])(
+    'FR-START-002: 칠한 칸은 첫 단계부터 순서대로 이어지고 지금 단계에서 끝난다',
+    ([steps, current]) => {
+      const got = reachedSteps(steps, current);
+
+      expect(got).toEqual(steps.slice(0, got.length));
+      expect(got[got.length - 1]).toBe(current);
     },
   );
 });

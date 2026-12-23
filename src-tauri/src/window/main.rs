@@ -19,6 +19,8 @@ const MARGIN: f64 = 16.0;
 /// `from`은 시작 설정 창이다. 그 창이 있던 모니터에 연다.
 pub fn open(app: &tauri::AppHandle, from: Option<&WebviewWindow>) -> tauri::Result<WebviewWindow> {
     if let Some(window) = app.get_webview_window(LABEL) {
+        // 최소화를 먼저 풀어야 창이 다시 보이고 실제 위치를 읽을 수 있다
+        let _ = window.unminimize();
         let _ = keep_visible(app);
         window.show()?;
         window.set_focus()?;

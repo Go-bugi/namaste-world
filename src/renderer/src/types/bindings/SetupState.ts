@@ -10,6 +10,6 @@ export type SetupState = {
  */
 selection?: Selection, 
 /**
- * 이번 실행에서 시작 설정을 마쳤다.
+ * 이번 실행에서 시작 설정을 마쳤거나, 저장한 값으로 바로 작은 창을 열었다.
  */
 finishedThisRun: boolean, };
