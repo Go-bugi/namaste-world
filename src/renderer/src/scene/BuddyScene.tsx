@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrthographicCamera, useAnimations, useGLTF } from '@react-three/drei';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { useAnimations, useGLTF } from '@react-three/drei';
 import {
   LoopOnce,
   MathUtils,
@@ -9,26 +9,25 @@ import {
   type AnimationAction,
   type AnimationClip,
   type Group,
-  type Material,
-  type Mesh,
   type Object3D,
 } from 'three';
 import { activityOf } from '@renderer/shared/lib/activity';
-import { LEVELS, type Level } from '@renderer/shared/lib/level';
+import { LEVELS } from '@renderer/shared/lib/level';
 import { useActivityStore } from '@renderer/stores/activityStore';
 import { selectShownLevel, useLevelStore } from '@renderer/stores/levelStore';
 import {
-  CHAIR,
+  BUDDY_ROOM_X,
+  BUDDY_ROOM_Z,
+  BUDDY_SCALE,
   CHAIR_URL,
   CLIPS,
   DESK_MODELS,
-  deskPlacement,
+  DESKS,
   MODEL_URL,
-  SEATED_HIPS_Z,
+  ROOM_SIZE,
   SEATED_LIFT,
   TYPING_URL,
 } from './buddyLayout';
-import { seatFor, type DeskPlacement } from './domain/deskLayout';
 import {
   rotateByHeading,
   startCheering,
@@ -39,9 +38,10 @@ import {
   type WanderConfig,
   type WanderState,
 } from './domain/wander';
+import { Furniture } from './Furniture';
 import { useLimitedMipmaps } from './mipmap';
 import { aimBone } from './pose';
-import Room from './Room';
+import { RoomStage } from './RoomStage';
 
 /** 걷다가 멈춰 섰을 때 제자리에서 몸을 들썩이는 클립만 담은 파일. Mixamo의 Orc Idle을 같은 스크립트로 만들었다. */
 const IDLE_URL = './models/buddy-idle.glb';
@@ -60,9 +60,6 @@ const JUMP_URL = './models/buddy-jump.glb';
 const HIDE_FURNITURE_SECONDS = 0.7;
 /** 의자와 책상이 나타나고 사라지는 빠르기. 클수록 빨리 바뀌고, 6이면 0.5초쯤 걸린다. */
 const FURNITURE_FADE_DAMPING = 6;
-/** 이 불투명도보다 옅으면 그림자를 드리우지 않는다. 거의 사라진 가구의 그림자만 남지 않게 한다. */
-const FURNITURE_SHADOW_OPACITY = 0.5;
-
 /** three.js가 엉덩이 위치 트랙에 붙이는 이름. */
 const HIPS_POSITION_TRACK = 'mixamorigHips.position';
 
@@ -131,41 +128,6 @@ function applyRaiseHand(
   if (bones.head) aimBone(bones.head, FACE_FORWARD, cameraDir, weight);
 }
 
-/**
- * 방을 돌린 각도. -45° 돌려 두 벽이 만나는 모서리가 화면 안쪽 가운데에 오게 한다.
- * 캐릭터와 가구도 같은 그룹에 넣어, 캐릭터는 방의 +z(화면 왼쪽 앞)를 본다.
- */
-const ROOM_ROTATION_Y = -Math.PI / 4;
-
-/** 바닥 한 변의 길이. 캐릭터 키가 1.7이다. */
-const ROOM_SIZE = 2.3;
-
-/** 방 크기에 대한 캐릭터 크기. 의자와 책상도 같은 비율로 줄여 캐릭터와 맞춘 배치를 유지한다. */
-const BUDDY_SCALE = 0.945;
-
-/** 바닥 높이. 모델은 발이 y=0이고 키가 1.7이라 이만큼 내려 화면 가운데쯤에 둔다. */
-const FLOOR_Y = -0.75;
-
-/** 방 가운데의 위치. 카메라가 이 점을 본다. */
-const ROOM_CENTER_X = 0;
-const ROOM_CENTER_Z = 0;
-
-/**
- * 아이소메트릭 카메라. 원근 없이(정사영) 방 구석을 대각선 방향에서 내려다봐 벽이 수직으로 서고 바닥이 마름모로 보인다.
- * 방이 -45° 돌아 있어 카메라는 +z 쪽에서 아이소메트릭 각도(약 35.26°)만큼 위에서 본다.
- */
-const CAMERA_ELEVATION = Math.atan(1 / Math.SQRT2);
-const CAMERA_DISTANCE = 10;
-/** 카메라가 보는 점. 방 가운데의 바닥과 벽 사이 높이다. */
-const CAMERA_TARGET = [ROOM_CENTER_X, FLOOR_Y + 0.85, ROOM_CENTER_Z] as const;
-const CAMERA_POSITION = [
-  CAMERA_TARGET[0],
-  CAMERA_TARGET[1] + CAMERA_DISTANCE * Math.sin(CAMERA_ELEVATION),
-  CAMERA_TARGET[2] + CAMERA_DISTANCE * Math.cos(CAMERA_ELEVATION),
-] as const;
-/** 창의 짧은 변에 들어올 장면의 폭(월드 단위). 방 바닥 마름모가 여백을 두고 다 들어오는 값이다. */
-const VIEW_SIZE = 4.0;
-
 /** 클립을 바꿀 때 겹쳐 넘어가는 시간(초). */
 const FADE_SECONDS = 0.4;
 
@@ -200,74 +162,6 @@ function useCastShadow(object: Object3D): void {
   }, [object]);
 }
 
-/** 메시들의 재질 불투명도를 opacity로 바꾼다. 완전히 불투명할 때는 투명 처리를 꺼 다른 물체와 그리는 순서가 섞이지 않게 한다. */
-function applyOpacity(meshes: readonly Mesh[], opacity: number): void {
-  const transparent = opacity < 1;
-  for (const mesh of meshes) {
-    mesh.castShadow = opacity >= FURNITURE_SHADOW_OPACITY;
-    const materials: readonly Material[] = Array.isArray(mesh.material)
-      ? mesh.material
-      : [mesh.material];
-    for (const material of materials) {
-      material.opacity = opacity;
-      if (material.transparent !== transparent) {
-        material.transparent = transparent;
-        material.needsUpdate = true;
-      }
-    }
-  }
-}
-
-/** object의 모든 재질 불투명도를 매 프레임 opacity.current에 맞춘다. */
-function useFade(object: Object3D, opacity: RefObject<number>): void {
-  const meshes = useRef<readonly Mesh[]>([]);
-  useEffect(() => {
-    const found: Mesh[] = [];
-    object.traverse((child) => {
-      if ((child as Mesh).isMesh) found.push(child as Mesh);
-    });
-    meshes.current = found;
-  }, [object]);
-  useFrame(() => applyOpacity(meshes.current, opacity.current));
-}
-
-type FurnitureProps = {
-  /** 0이면 보이지 않고 1이면 불투명하다. 캐릭터가 매 프레임 바꾼다. */
-  readonly opacity: RefObject<number>;
-};
-
-/** 아이소메트릭 카메라. 창 크기가 바뀌어도 VIEW_SIZE만큼이 창의 짧은 변에 들어오게 확대 배율을 맞춘다. */
-function CameraRig(): React.JSX.Element {
-  const width = useThree((s) => s.size.width);
-  const height = useThree((s) => s.size.height);
-  return (
-    <OrthographicCamera
-      makeDefault
-      position={[...CAMERA_POSITION]}
-      zoom={Math.min(width, height) / VIEW_SIZE}
-      near={0.1}
-      far={50}
-      onUpdate={(camera) => camera.lookAt(...CAMERA_TARGET)}
-    />
-  );
-}
-
-/** 책상 왼쪽 끝과 왼쪽 벽 사이 틈. 벽 앞으로 튀어나온 걸레받이에 책상이 박히지 않게 둔다. */
-const WALL_GAP = 0.08;
-
-/** 책상 바깥 모서리와 벽이 없는 바닥 끝 사이 틈. */
-const EDGE_GAP = 0.04;
-
-/** 레벨 1 책상의 의자 자리 기준 배치. 캐릭터 세트의 방 안 위치를 이 책상에 맞춘다. */
-const LEVEL1_DESK = deskPlacement(1);
-
-/**
- * 캐릭터 세트(캐릭터, 의자, 책상)의 방 안 위치. 레벨 1 책상의 왼쪽 끝은 왼쪽 벽(x=-ROOM_SIZE/2)에 붙이고,
- * 바깥 모서리는 벽이 없는 바닥 끝(z=ROOM_SIZE/2) 바로 앞에 오게 한다.
- */
-const BUDDY_ROOM_X = -ROOM_SIZE / 2 + WALL_GAP - LEVEL1_DESK.leftX * BUDDY_SCALE;
-const BUDDY_ROOM_Z = ROOM_SIZE / 2 - EDGE_GAP - LEVEL1_DESK.farZ * BUDDY_SCALE;
-
 /**
  * 돌아다닐 때 벽(걸레받이 포함)과 벽 없는 바닥 끝에서 떨어지는 거리(방 단위).
  * 벽 쪽은 걸을 때 흔드는 팔과 몸을 돌리는 동안 나아가는 거리까지 벽에 닿지 않도록 더 띄운다.
@@ -300,71 +194,8 @@ const WANDER: WanderConfig = {
 /** 작업을 시작하면 의자 자리로 돌아가는 빠르기. */
 const SEAT_DAMPING = 6;
 
-type DeskLayout = {
-  readonly url: string;
-  /** 의자 자리 기준 책상 배치. */
-  readonly desk: DeskPlacement;
-  /** 캐릭터 세트 그룹 좌표의 의자 자리. 레벨 1은 원점이다. */
-  readonly seat: Point;
-};
-
-/**
- * 레벨의 책상과 의자 자리. 책상 크기가 달라도 왼쪽 끝과 바깥 모서리는 레벨 1 책상과 같은 벽과 바닥 끝에 붙이고,
- * 의자와 캐릭터가 책상을 따라 옮겨 간다.
- */
-function deskLayout(level: Level): DeskLayout {
-  const desk = deskPlacement(level);
-  return {
-    url: DESK_MODELS[level].url,
-    desk,
-    seat: seatFor(desk, LEVEL1_DESK.leftX, LEVEL1_DESK.farZ),
-  };
-}
-
-const DESKS: Readonly<Record<Level, DeskLayout>> = {
-  1: deskLayout(1),
-  2: deskLayout(2),
-  3: deskLayout(3),
-  4: deskLayout(4),
-  5: deskLayout(5),
-};
-
 /** 지금 레벨의 의자 자리. useFrame에서 리렌더 없이 읽는다. */
 const currentSeat = (): Point => DESKS[selectShownLevel(useLevelStore.getState())].seat;
-
-type DeskProps = FurnitureProps & {
-  readonly url: string;
-  readonly placement: DeskPlacement;
-};
-
-/** 책상. 바닥이 y=0에 닿고 앞 모서리가 캐릭터 무릎 앞에 오도록 옮긴다. */
-function Desk({ url, placement, opacity }: DeskProps): React.JSX.Element {
-  const { scene } = useGLTF(url);
-  useLimitedMipmaps(scene);
-  useFade(scene, opacity);
-  return (
-    <primitive
-      object={scene}
-      scale={[...placement.scale]}
-      rotation={[0, Math.PI, 0]}
-      position={[...placement.position]}
-    />
-  );
-}
-
-/** 의자. 바닥이 y=0에 닿고 좌판 가운데가 캐릭터 엉덩이 아래에 오도록 옮긴다. */
-function Chair({ opacity }: FurnitureProps): React.JSX.Element {
-  const { scene } = useGLTF(CHAIR_URL);
-  useLimitedMipmaps(scene);
-  useFade(scene, opacity);
-  return (
-    <primitive
-      object={scene}
-      scale={CHAIR.scale}
-      position={[0, CHAIR.floorY * CHAIR.scale, SEATED_HIPS_Z - CHAIR.seatCenterZ * CHAIR.scale]}
-    />
-  );
-}
 
 /** 말풍선 꼬리 끝이 오는 높이. 앉은 캐릭터 머리 바로 위다(캐릭터 기준, 들어 올린 높이 포함). */
 const BUBBLE_Y = 1.58;
@@ -430,7 +261,7 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
   const activity = useActivityStore((s) => activityOf(s.sessions));
   const working = activity !== 'idle';
   const waiting = activity === 'waiting';
-  const layout = useLevelStore((s) => DESKS[selectShownLevel(s)]);
+  const level = useLevelStore(selectShownLevel);
   const body = useRef<Group>(null);
   const head = useRef<Object3D>(null);
   const raiseBones = useRef<RaiseBones>({});
@@ -570,21 +401,20 @@ function Buddy({ onHeadMove }: BuddyProps): React.JSX.Element {
 
   // 정면 대신 비스듬히 서도록 y축으로 돌린다
   return (
-    <group position={[BUDDY_ROOM_X, 0, BUDDY_ROOM_Z]} scale={BUDDY_SCALE}>
+    <>
       {showFurniture && (
         // 의자를 불러오는 동안 캐릭터까지 사라지지 않게 따로 감싼다
         <Suspense fallback={null}>
-          <group position={[layout.seat.x, 0, layout.seat.z]}>
-            <Chair opacity={furnitureOpacity} />
-            <Desk url={layout.url} placement={layout.desk} opacity={furnitureOpacity} />
-          </group>
+          <Furniture level={level} opacity={furnitureOpacity} />
         </Suspense>
       )}
-      <group ref={body}>
-        <primitive object={scene} />
-        <object3D ref={head} position={[0, BUBBLE_Y, 0]} />
+      <group position={[BUDDY_ROOM_X, 0, BUDDY_ROOM_Z]} scale={BUDDY_SCALE}>
+        <group ref={body}>
+          <primitive object={scene} />
+          <object3D ref={head} position={[0, BUBBLE_Y, 0]} />
+        </group>
       </group>
-    </group>
+    </>
   );
 }
 
@@ -611,24 +441,11 @@ function BuddyScene(): React.JSX.Element {
         // alpha를 켜고 배경색을 정하지 않아야 투명한 창에서 검은 배경이 생기지 않는다
         gl={{ alpha: true, antialias: true }}
       >
-        <CameraRig />
-        <ambientLight intensity={1.1} />
-        <directionalLight
-          position={[1, 4, 4]}
-          intensity={2}
-          castShadow
-          shadow-mapSize={[1024, 1024]}
-          shadow-bias={-0.0005}
-        />
-        <group
-          position={[ROOM_CENTER_X, FLOOR_Y, ROOM_CENTER_Z]}
-          rotation={[0, ROOM_ROTATION_Y, 0]}
-        >
-          <Room size={ROOM_SIZE} />
+        <RoomStage>
           <Suspense fallback={null}>
             <Buddy onHeadMove={moveBubble} />
           </Suspense>
-        </group>
+        </RoomStage>
       </Canvas>
       {activity !== 'idle' && <StatusBubble key={activity} anchor={bubble} kind={activity} />}
     </div>

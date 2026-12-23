@@ -14,6 +14,7 @@ pub mod shell;
 mod state;
 mod tasks;
 mod tray;
+pub mod usage;
 mod window;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -30,21 +31,23 @@ pub fn run() {
         .manage(state::AgentDetection::new())
         .manage(state::HookInstallState::new())
         .manage(state::LevelState::new())
+        .manage(state::UsageState::new())
         .manage(state::SelectionState::new())
         .manage(state::ShellEnvState::new())
         .manage(state::WindowSwitch::new())
+        .manage(state::OnboardingShown::new())
         .manage(state::RecapVideoState::new())
         .setup(|app| {
-            tasks::agent_detection::spawn_startup_detection(app.handle().clone());
             let level_events = tasks::level_tracker::spawn(app.handle().clone());
-            tasks::hook_server::spawn(app.handle().clone(), level_events);
+            let usage_events = tasks::usage_tracker::spawn(app.handle().clone());
+            tasks::hook_server::spawn(app.handle().clone(), level_events, usage_events);
             tasks::display_watch::spawn(app.handle().clone());
             // 아이콘을 만들지 못해도 시작 설정 창은 메뉴 막대 아래에 열리므로 앱은 계속 띄운다
             if let Err(error) = tray::create(app.handle()) {
                 eprintln!("메뉴 막대 아이콘을 만들지 못했습니다: {error}");
             }
-            // 시작 설정 창은 숨긴 채 만들어지므로 메뉴 막대 아이콘이 놓인 뒤 그 아래로 옮겨 보인다
-            tauri::async_runtime::spawn(window::onboarding::show_at_startup(app.handle().clone()));
+            // 시작 설정 창은 숨긴 채 만들어진다. 저장한 에이전트를 확인해 작은 창과 시작 설정 창 중 하나를 연다
+            tasks::startup::spawn(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -54,16 +57,19 @@ pub fn run() {
             commands::hook::hook_installation,
             commands::hook::reinstall_hooks,
             commands::level::level_status,
+            commands::level::level_progress,
             commands::login::agent_login_status,
             commands::model::agent_models,
             commands::onboarding::saved_selection,
+            commands::onboarding::setup_state,
             commands::onboarding::finish_onboarding,
             commands::recap::create_recap,
             commands::recap::open_recap_video,
             commands::recap::recap_video,
             commands::shell::shell_setup,
             commands::shell::set_shell,
-            commands::shell::detect_with_shell
+            commands::shell::detect_with_shell,
+            commands::usage::usage_status
         ])
         .on_window_event(platform::on_window_event)
         .build(tauri::generate_context!())

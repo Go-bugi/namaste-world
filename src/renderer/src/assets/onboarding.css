@@ -14,7 +14,7 @@ body {
   user-select: none;
 }
 
-.onboarding {
+.setup-window {
   --panel: #0c0c0d;
   --line: rgba(255, 255, 255, 0.08);
   --fill: rgba(255, 255, 255, 0.07);
@@ -42,17 +42,17 @@ body {
   word-break: keep-all;
 }
 
-.onboarding button {
+.setup-window button {
   border: 0;
   font: inherit;
   cursor: default;
 }
 
-.onboarding button:disabled {
+.setup-window button:disabled {
   opacity: 0.35;
 }
 
-.onboarding :focus-visible {
+.setup-window :focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.4);
   outline-offset: 2px;
 }
@@ -64,6 +64,176 @@ body {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- 탭 */
+
+.setup-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  margin: 12px 16px 0;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+
+.setup-tabs button {
+  flex: 1;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+}
+
+.setup-tabs button:hover {
+  color: var(--text);
+}
+
+.setup-tabs button[aria-selected='true'] {
+  color: var(--text);
+  background: var(--fill-hover);
+}
+
+.setup-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.onboarding {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ---------------------------------------------------------------- 상태 탭 */
+
+.status {
+  height: 100%;
+  padding: 24px 20px 20px;
+  overflow-y: auto;
+}
+
+.status > * + * {
+  margin-top: 16px;
+}
+
+.status-room {
+  height: 140px;
+}
+
+.status-section h2 {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.status-level {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status-level strong {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.status-xp {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.status-xp b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.status-bar {
+  height: 8px;
+  margin-top: 12px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.status-bar div {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--ok);
+}
+
+.status-usage {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-usage th,
+.status-usage td {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.status-usage th:first-child {
+  text-align: left;
+}
+
+.status-usage td {
+  padding-left: 12px;
+}
+
+.status-usage thead th {
+  padding: 0 0 6px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.status-usage tbody tr:not(.status-usage-total) {
+  color: var(--text-2);
+}
+
+.status-usage-total th,
+.status-usage-total td {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.status-usage small {
+  display: block;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.status-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.status-selection {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+
+.status-selection dd {
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- 머리말과 단계 표시줄 */

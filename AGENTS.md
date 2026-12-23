@@ -82,11 +82,11 @@ src-tauri/
     state.rs            # app.manage()로 등록하는 상태
     events.rs           # 이벤트 이름 상수
     commands/           # #[tauri::command] 함수
-    tasks/              # 계속 도는 백그라운드 작업. setup에서 띄움
+    tasks/              # 백그라운드 작업. 계속 도는 작업과 앱을 켤 때 한 번 도는 작업(첫 창을 정하는 startup 등). setup에서 띄움
     window/<창 이름>.rs  # 그 창을 만들고 띄우는 코드, 이벤트 처리와 설정. 할 일이 없으면 만들지 않음
     platform/           # OS별 코드 (macos.rs, windows.rs)와 로직 모듈 trait의 OS 구현 (fs.rs)
     placement.rs        # 창 배치 계산(IO 없는 순수 함수, Tauri 없이 테스트)
-    tray.rs             # 메뉴 막대(Windows는 알림 영역) 아이콘. 누르면 시작 설정 창을 열고 닫음
+    tray.rs             # 메뉴 막대(Windows는 알림 영역) 아이콘. 누르면 시작 설정 창을 열고 닫고, 오른쪽 버튼으로 누르면 종료 메뉴를 보임
     ai/, db/ …          # 앱 로직 모듈
       domain/           # 그 모듈의 순수 로직(core). IO가 섞인 모듈에만 만듦
   capabilities/<창 이름>.json

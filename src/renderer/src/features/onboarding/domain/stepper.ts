@@ -104,6 +104,14 @@ export function indicators(input: StepperInput): readonly StepIndicator[] {
   }));
 }
 
+/**
+ * 단계 표시줄에서 칠할 단계. steps의 첫 단계부터 current까지이고, 단계의 일이 끝났는지는 보지 않는다.
+ * current가 steps에 없으면 빈 배열. FR-START-002
+ */
+export function reachedSteps(steps: readonly StepId[], current: StepId): readonly StepId[] {
+  return steps.slice(0, steps.indexOf(current) + 1);
+}
+
 /** 다음 단계. 마지막 단계면 undefined. */
 export function nextStep(steps: readonly StepId[], current: StepId): StepId | undefined {
   const index = steps.indexOf(current);

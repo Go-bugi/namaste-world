@@ -6,13 +6,10 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     }
 }
 
-/// 독 아이콘을 클릭했을 때 보이는 창이 없으면 지금 쓰는 창(작은 창이나 시작 설정 창)을 다시 띄운다.
+/// 독 아이콘을 클릭하면 지금 쓰는 창을 보이고 앞으로 가져온다(FR-WINDOW-006). 작은 창으로 넘어간 뒤면 작은 창이다.
+/// 시작 설정 창이나 영상 창이 떠 있어도 같으므로 보이는 창이 있는지는 보지 않는다.
 pub fn on_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
-    if let tauri::RunEvent::Reopen {
-        has_visible_windows: false,
-        ..
-    } = event
-    {
+    if let tauri::RunEvent::Reopen { .. } = event {
         crate::window::show_current(app);
     }
 }

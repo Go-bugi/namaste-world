@@ -2,11 +2,13 @@
 //! 앱을 켜면 `tauri.conf.json`의 창 설정대로 만들어지고, 작은 창으로 넘어가면 없어진다. 그 뒤에는 메뉴 막대 아이콘으로 다시 만든다.
 
 use super::main::{desktop, display_of, place, window_rect};
+use crate::events::ONBOARDING_SHOWN;
 use crate::placement::{anchor_display, below_rect, pick_display, top_corner_rect, Rect};
 use crate::platform::LOGICAL_DESKTOP;
+use crate::state::{OnboardingShown, WindowSwitch};
 use crate::tray;
 use std::time::{Duration, Instant};
-use tauri::{Manager, WebviewWindow, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
 
 /// 시작 설정 창의 label.
 pub const LABEL: &str = "onboarding";
@@ -20,6 +22,22 @@ const MARGIN: f64 = 8.0;
 const ICON_WAIT: Duration = Duration::from_secs(2);
 /// 아이콘이 놓였는지 다시 읽는 간격.
 const ICON_POLL: Duration = Duration::from_millis(50);
+
+/// 시작 설정 창이 보이면 숨기고, 숨어 있거나 최소화되어 있거나 없으면 아이콘 아래에 연다.
+/// 연달아 누르거나 작은 창으로 넘어가는 중에 눌러도 창을 겹쳐 만들지 않게 창 전환과 같은 잠금을 쓴다.
+pub async fn toggle(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let switch = app.state::<WindowSwitch>();
+    let _guard = switch.0.lock().await;
+    match app.get_webview_window(LABEL) {
+        // 최소화된 창도 is_visible은 true다
+        Some(window)
+            if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) =>
+        {
+            window.hide()
+        }
+        _ => open(app),
+    }
+}
 
 /// 시작 설정 창을 연다. 작은 창으로 넘어가며 없어졌으면 `tauri.conf.json`의 같은 창 설정으로 다시 만든다.
 /// 다시 만든 창도 앱이 보관한 감지 결과와 이번 실행에서 고른 값으로 시작한다.
@@ -61,8 +79,15 @@ pub fn show(app: &tauri::AppHandle) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window(LABEL) else {
         return Ok(());
     };
+    app.state::<OnboardingShown>().mark();
+    // 최소화된 창은 show와 set_focus만으로 다시 보이지 않는다
+    let _ = window.unminimize();
     if let Some(rect) = below_icon(app).or_else(|| top_corner(app, &window)) {
         let _ = place(&window, rect);
+    }
+    if !window.is_visible().unwrap_or(false) {
+        // 보이기 전에 알려 화면이 처음 보일 탭으로 먼저 바뀌게 한다
+        let _ = window.emit(ONBOARDING_SHOWN, ());
     }
     window.show()?;
     window.set_focus()

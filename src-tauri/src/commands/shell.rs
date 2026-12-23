@@ -2,7 +2,7 @@ use crate::agent::domain::model::{Detection, Trigger};
 use crate::platform;
 use crate::shell::choice::{effective_shell, parse_shell_choice, shell_choice_json, shell_options};
 use crate::shell::model::{ShellKind, ShellSetup};
-use crate::state::{AgentDetection, ShellEnvState};
+use crate::state::AgentDetection;
 use crate::tasks::{agent_detection, hook_install};
 use tauri::Manager;
 
@@ -43,22 +43,17 @@ pub async fn detect_with_shell(
     shell: ShellKind,
     app: tauri::AppHandle,
     detection: tauri::State<'_, AgentDetection>,
-    shell_env: tauri::State<'_, ShellEnvState>,
 ) -> Result<Detection, ()> {
-    // 다음을 연달아 눌러도 감지가 겹치지 않게 한다
-    static DETECT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let _guard = DETECT_LOCK.lock().await;
-    let last = shell_env.shell();
     // 셸을 고르지 않는 OS(macOS)는 앱 시작 감지 결과를 그대로 준다
-    if platform::DETECT_AT_STARTUP || last == Some(shell) {
+    if platform::DETECT_AT_STARTUP {
         return detection.latest().await.ok_or(());
     }
-    let result = agent_detection::run_and_store(&app, Trigger::Startup, shell).await;
-    if last.is_some() {
-        let installed = result.clone();
+    let result = agent_detection::run_if_shell_changed(&app, Trigger::Startup, shell).await;
+    if result.redetected {
+        let installed = result.detection.clone();
         tauri::async_runtime::spawn(async move { hook_install::run(&app, &installed).await });
     }
-    Ok(result)
+    Ok(result.detection)
 }
 
 /// 앱 데이터 폴더에 저장한 셸. 없거나 읽지 못하면 None.

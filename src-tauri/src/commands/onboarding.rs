@@ -3,10 +3,39 @@ use crate::model::domain::catalog::{parse_selection, selection_json};
 use crate::model::domain::model::Selection;
 use crate::state::{SelectionState, WindowSwitch};
 use crate::window;
+use serde::Serialize;
 use tauri::Manager;
+use ts_rs::TS;
 
 /// 고른 값을 저장하는 파일 이름. 앱 데이터 폴더 안에 둔다.
 const SELECTION_FILE: &str = "selection.json";
+
+/// 시작 설정 창의 탭을 정하는 데 쓰는 상태.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SetupState {
+    /// 이번 실행에서 고른 값, 없으면 저장한 값.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<Selection>,
+    /// 이번 실행에서 시작 설정을 마쳤거나, 저장한 값으로 바로 작은 창을 열었다.
+    pub finished_this_run: bool,
+}
+
+/// 저장한 선택과 이번 실행에서 작은 창으로 넘어갔는지. 저장 파일이 없거나 깨졌으면 `selection`이 없다.
+#[tauri::command]
+pub async fn setup_state(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SelectionState>,
+) -> Result<SetupState, ()> {
+    // 선택은 시작 설정을 마치거나 저장한 값으로 바로 작은 창을 열 때 보관된다
+    let finished_this_run = state.get().is_some();
+    Ok(SetupState {
+        selection: load_selection(&app, &state).await,
+        finished_this_run,
+    })
+}
 
 /// 이번 실행에서 고른 값, 없으면 지난번에 저장한 값. 둘 다 없거나 파일을 읽지 못하면 None이다.
 #[tauri::command]

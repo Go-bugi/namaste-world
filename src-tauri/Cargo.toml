@@ -36,6 +36,8 @@ getrandom = "0.4"
 # 1MB를 넘는 훅 본문을 메모리에 다 올리지 않고 스트림으로 해석한다
 tokio-util = { version = "0.7", features = ["io", "io-util"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# 대화 기록의 응답 시각을 해석하고 현지 날짜로 바꾼다
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # 앱을 하나만 실행하고, 다시 실행하면 켜진 앱의 창을 앞으로 가져온다
 tauri-plugin-single-instance = "2"
 # 감지할 때 외부 프로세스를 띄우고 시간 제한을 건다. Tauri가 이미 쓰는 tokio 1.x와 같은 크레이트다

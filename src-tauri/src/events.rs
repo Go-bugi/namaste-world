@@ -13,5 +13,14 @@ pub const RECAP_VIDEO: &str = "recap-video";
 /// 영상 창을 닫았다. 작은 창이 받아 출근 버튼을 보여 준다. payload는 없다.
 pub const RECAP_CLOSED: &str = "recap-closed";
 
+/// 누적 경험치가 바뀌었다. payload는 `LevelProgress`다.
+pub const LEVEL_PROGRESS: &str = "level-progress";
+
+/// 토큰 사용량이나 읽지 못한 기록 여부가 바뀌었다. payload는 `UsageStatus`다.
+pub const USAGE_CHANGED: &str = "usage-changed";
+
+/// 숨어 있던 시작 설정 창이 다시 보인다. payload는 없다.
+pub const ONBOARDING_SHOWN: &str = "onboarding-shown";
+
 /// 레벨이 바뀌었다. payload는 `LevelStatus`다.
 pub const LEVEL_CHANGED: &str = "level-changed";

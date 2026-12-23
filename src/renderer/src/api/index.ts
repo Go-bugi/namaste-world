@@ -8,6 +8,7 @@ import type { Detection } from '@renderer/types/bindings/Detection';
 import type { Environment } from '@renderer/types/bindings/Environment';
 import type { HookEvent } from '@renderer/types/bindings/HookEvent';
 import type { HookInstallation } from '@renderer/types/bindings/HookInstallation';
+import type { LevelProgress } from '@renderer/types/bindings/LevelProgress';
 import type { LevelStatus } from '@renderer/types/bindings/LevelStatus';
 import type { LoginStatus } from '@renderer/types/bindings/LoginStatus';
 import type { ModelList } from '@renderer/types/bindings/ModelList';
@@ -18,14 +19,19 @@ import type { RecapSummary } from '@renderer/types/bindings/RecapSummary';
 import type { RecapVideo } from '@renderer/types/bindings/RecapVideo';
 import type { RecapWindowError } from '@renderer/types/bindings/RecapWindowError';
 import type { Selection } from '@renderer/types/bindings/Selection';
+import type { SetupState } from '@renderer/types/bindings/SetupState';
 import type { ShellKind } from '@renderer/types/bindings/ShellKind';
 import type { ShellSetup } from '@renderer/types/bindings/ShellSetup';
+import type { UsageStatus } from '@renderer/types/bindings/UsageStatus';
 import {
   HOOK_EVENT,
   HOOK_INSTALLATION,
   LEVEL_CHANGED,
+  LEVEL_PROGRESS,
+  ONBOARDING_SHOWN,
   RECAP_CLOSED,
   RECAP_VIDEO,
+  USAGE_CHANGED,
 } from '@renderer/types/ipc';
 
 /** Rust 명령 에러가 아닌 IPC 실패. 없는 명령이나 인자 모양 불일치처럼 Tauri가 문자열로 reject할 때 쓴다. */
@@ -119,6 +125,23 @@ export const api = {
   /** 레벨이 바뀔 때마다 handler를 부른다. 돌려받은 함수로 구독을 끝낸다. */
   onLevelChanged: (handler: (status: LevelStatus) => void): ResultAsync<UnlistenFn, IpcError> =>
     call(listen<LevelStatus>(LEVEL_CHANGED, (message) => handler(message.payload))),
+  /** 지금 레벨과 경험치. 진행 상황을 불러오는 중이면 끝날 때까지 기다린다. */
+  getLevelProgress: (): ResultAsync<LevelProgress, IpcError> => call(invoke('level_progress')),
+  /** 누적 경험치가 바뀔 때마다 handler를 부른다. 돌려받은 함수로 구독을 끝낸다. */
+  onLevelProgress: (
+    handler: (progress: LevelProgress) => void,
+  ): ResultAsync<UnlistenFn, IpcError> =>
+    call(listen<LevelProgress>(LEVEL_PROGRESS, (message) => handler(message.payload))),
+  /** 에이전트별 토큰 사용량. 저장한 사용량을 불러오는 중이면 끝날 때까지 기다린다. */
+  getUsageStatus: (): ResultAsync<UsageStatus, IpcError> => call(invoke('usage_status')),
+  /** 토큰 사용량이 바뀔 때마다 handler를 부른다. 돌려받은 함수로 구독을 끝낸다. */
+  onUsageChanged: (handler: (usage: UsageStatus) => void): ResultAsync<UnlistenFn, IpcError> =>
+    call(listen<UsageStatus>(USAGE_CHANGED, (message) => handler(message.payload))),
+  /** 저장했거나 이번 실행에서 고른 값과, 이번 실행에서 시작 설정을 마쳤는지. */
+  getSetupState: (): ResultAsync<SetupState, IpcError> => call(invoke('setup_state')),
+  /** 숨어 있던 시작 설정 창이 다시 보일 때마다 handler를 부른다. 돌려받은 함수로 구독을 끝낸다. */
+  onOnboardingShown: (handler: () => void): ResultAsync<UnlistenFn, IpcError> =>
+    call(listen(ONBOARDING_SHOWN, () => handler())),
   /** 누르고 있는 마우스로 지금 창을 끌기 시작한다. 테두리 없는 작은 창에서 쓴다. */
   startWindowDrag: (): ResultAsync<void, IpcError> => call(getCurrentWindow().startDragging()),
 };

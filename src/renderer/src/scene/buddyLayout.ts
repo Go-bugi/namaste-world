@@ -3,13 +3,15 @@ import {
   growingSpan,
   naturalSpan,
   placeDesk,
+  seatFor,
   type DeskFit,
   type DeskModel,
   type DeskPlacement,
 } from './domain/deskLayout';
+import type { Point } from './domain/wander';
 
 /**
- * 캐릭터, 의자, 책상 모델의 경로와 캐릭터 기준 배치. 작은 창의 방과 하루 정리 영상의 스튜디오가 함께 쓴다.
+ * 캐릭터, 의자, 책상 모델의 경로와 캐릭터 기준 배치. 작은 창의 방, 상태 탭의 방 미리보기, 하루 정리 영상의 스튜디오가 함께 쓴다.
  * 캐릭터는 발이 y=0이고 +z를 본다.
  */
 
@@ -157,3 +159,54 @@ const BASE_DESK_SPAN = naturalSpan(DESK_MODELS[1], DESK_FIT);
 export function deskPlacement(level: Level): DeskPlacement {
   return placeDesk(DESK_MODELS[level], DESK_FIT, growingSpan(BASE_DESK_SPAN, DESK_GROWTH, level));
 }
+
+/** 바닥 한 변의 길이. 캐릭터 키가 1.7이다. */
+export const ROOM_SIZE = 2.3;
+
+/** 방 크기에 대한 캐릭터 크기. 의자와 책상도 같은 비율로 줄여 캐릭터와 맞춘 배치를 유지한다. */
+export const BUDDY_SCALE = 0.945;
+
+/** 책상 왼쪽 끝과 왼쪽 벽 사이 틈. 벽 앞으로 튀어나온 걸레받이에 책상이 박히지 않게 둔다. */
+const WALL_GAP = 0.08;
+
+/** 책상 바깥 모서리와 벽이 없는 바닥 끝 사이 틈. */
+const EDGE_GAP = 0.04;
+
+/** 레벨 1 책상의 의자 자리 기준 배치. 캐릭터 세트의 방 안 위치를 이 책상에 맞춘다. */
+const LEVEL1_DESK = deskPlacement(1);
+
+/**
+ * 캐릭터 세트(캐릭터, 의자, 책상)의 방 안 위치. 레벨 1 책상의 왼쪽 끝은 왼쪽 벽(x=-ROOM_SIZE/2)에 붙이고,
+ * 바깥 모서리는 벽이 없는 바닥 끝(z=ROOM_SIZE/2) 바로 앞에 오게 한다.
+ */
+export const BUDDY_ROOM_X = -ROOM_SIZE / 2 + WALL_GAP - LEVEL1_DESK.leftX * BUDDY_SCALE;
+export const BUDDY_ROOM_Z = ROOM_SIZE / 2 - EDGE_GAP - LEVEL1_DESK.farZ * BUDDY_SCALE;
+
+type DeskLayout = {
+  readonly url: string;
+  /** 의자 자리 기준 책상 배치. */
+  readonly desk: DeskPlacement;
+  /** 캐릭터 세트 그룹 좌표의 의자 자리. 레벨 1은 원점이다. */
+  readonly seat: Point;
+};
+
+/**
+ * 레벨의 책상과 의자 자리. 책상 크기가 달라도 왼쪽 끝과 바깥 모서리는 레벨 1 책상과 같은 벽과 바닥 끝에 붙이고,
+ * 의자와 캐릭터가 책상을 따라 옮겨 간다.
+ */
+function deskLayout(level: Level): DeskLayout {
+  const desk = deskPlacement(level);
+  return {
+    url: DESK_MODELS[level].url,
+    desk,
+    seat: seatFor(desk, LEVEL1_DESK.leftX, LEVEL1_DESK.farZ),
+  };
+}
+
+export const DESKS: Readonly<Record<Level, DeskLayout>> = {
+  1: deskLayout(1),
+  2: deskLayout(2),
+  3: deskLayout(3),
+  4: deskLayout(4),
+  5: deskLayout(5),
+};

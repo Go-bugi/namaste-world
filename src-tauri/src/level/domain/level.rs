@@ -1,4 +1,4 @@
-use super::score::units_for;
+use super::score::{units_for, UNITS_PER_POINT};
 use crate::hook::domain::model::HookEvent;
 use serde::Serialize;
 use ts_rs::TS;
@@ -13,6 +13,45 @@ pub const THRESHOLDS: [u64; 4] = [1_600, 10_000, 40_000, 154_000];
 pub struct LevelStatus {
     /// 1~5.
     pub level: u8,
+}
+
+/// 상태 탭에 보일 레벨과 경험치. 점수는 소수점 아래를 버린 값이다.
+/// `level_progress` 명령의 반환값이자 `level-progress` 이벤트의 payload다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LevelProgress {
+    /// 1~5.
+    pub level: u8,
+    /// 누적 경험치(점).
+    pub xp: u64,
+    /// 다음 레벨 기준값(점). Lv5면 없다.
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_xp: Option<u64>,
+    /// 지금 레벨 기준값을 0, 다음 레벨 기준값을 100으로 둔 위치. 소수점 아래를 버린다. Lv5면 100이다.
+    pub percent: u8,
+}
+
+/// 누적 경험치(단위, 1단위 = 0.05점)에서 상태 탭에 보일 값을 만든다.
+/// 다음 레벨이 되기 전에는 `percent`가 100이 되지 않는다.
+pub fn progress_of(xp_units: u64) -> LevelProgress {
+    let level = level_of(xp_units);
+    let next = THRESHOLDS.iter().copied().find(|t| xp_units < *t);
+    let floor = THRESHOLDS
+        .iter()
+        .copied()
+        .rfind(|t| xp_units >= *t)
+        .unwrap_or(0);
+    LevelProgress {
+        level,
+        xp: xp_units / UNITS_PER_POINT,
+        next_xp: next.map(|units| units / UNITS_PER_POINT),
+        // xp_units가 next보다 작아 몫은 0~99다
+        percent: next.map_or(100, |next| {
+            ((xp_units - floor) * 100 / (next - floor)) as u8
+        }),
+    }
 }
 
 /// 누적 경험치(단위)의 레벨. 1~5이고 `THRESHOLDS`의 마지막 값 이상은 모두 5다.
@@ -31,14 +70,14 @@ pub fn apply(xp_units: u64, event: &HookEvent) -> (u64, Option<LevelStatus>) {
     (next, changed)
 }
 
-/// 시작 설정 창이 열려 있으면(`onboarding_open`) 이벤트를 반영하지 않고 `(xp_units, None)`,
-/// 아니면 `apply`와 같다.
+/// 이번 실행에서 시작 설정을 아직 마치지 않았으면(`setup_pending`) 이벤트를 반영하지 않고 `(xp_units, None)`,
+/// 마쳤으면 `apply`와 같다. 마친 뒤 시작 설정 창을 다시 열어도 센다(FR-LEVEL-007).
 pub fn apply_unless_onboarding(
-    onboarding_open: bool,
+    setup_pending: bool,
     xp_units: u64,
     event: &HookEvent,
 ) -> (u64, Option<LevelStatus>) {
-    if onboarding_open {
+    if setup_pending {
         return (xp_units, None);
     }
     apply(xp_units, event)
@@ -254,5 +293,96 @@ mod tests {
             apply_unless_onboarding(false, 1_590, &question()),
             (1_600, Some(LevelStatus { level: 2 }))
         );
+    }
+
+    fn progress(level: u8, xp: u64, next_xp: Option<u64>, percent: u8) -> LevelProgress {
+        LevelProgress {
+            level,
+            xp,
+            next_xp,
+            percent,
+        }
+    }
+
+    #[test]
+    fn fr_status_004_290_points_is_half_way_through_lv2() {
+        // 290점 = 5,800단위. (290 - 80) / (500 - 80) = 50%
+        assert_eq!(progress_of(5_800), progress(2, 290, Some(500), 50));
+    }
+
+    #[test]
+    fn fr_status_004_79_95_points_shows_79_and_is_not_full() {
+        // 79.95점 = 1,599단위. 79.95 / 80 = 99.9%
+        assert_eq!(progress_of(1_599), progress(1, 79, Some(80), 99));
+    }
+
+    #[test]
+    fn fr_status_004_no_xp_is_lv1_and_0_percent() {
+        assert_eq!(progress_of(0), progress(1, 0, Some(80), 0));
+    }
+
+    #[test]
+    fn fr_status_004_20000_points_is_max_level_without_next() {
+        // 20,000점 = 400,000단위
+        assert_eq!(progress_of(400_000), progress(5, 20_000, None, 100));
+    }
+
+    #[test]
+    fn fr_status_004_each_threshold_starts_at_0_percent_of_new_level() {
+        assert_eq!(progress_of(1_600), progress(2, 80, Some(500), 0));
+        assert_eq!(progress_of(10_000), progress(3, 500, Some(2_000), 0));
+        assert_eq!(progress_of(40_000), progress(4, 2_000, Some(7_700), 0));
+        assert_eq!(progress_of(154_000), progress(5, 7_700, None, 100));
+    }
+
+    #[test]
+    fn fr_status_004_just_before_each_threshold_is_99_percent() {
+        for threshold in THRESHOLDS {
+            assert_eq!(progress_of(threshold - 1).percent, 99, "{threshold}");
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn fr_status_004_percent_is_100_only_at_max_level(
+            xp in prop_oneof![0u64..200_000, any::<u64>()],
+        ) {
+            let p = progress_of(xp);
+            prop_assert_eq!(p.level, level_of(xp));
+            // 1점 = 20단위이고 소수점 아래는 버린다
+            prop_assert_eq!(p.xp, xp / 20);
+            prop_assert!(p.percent <= 100);
+            prop_assert_eq!(p.percent == 100, p.level == 5);
+            prop_assert_eq!(p.next_xp.is_none(), p.level == 5);
+        }
+
+        #[test]
+        fn fr_status_004_percent_never_decreases_within_a_level(
+            a in 0u64..200_000,
+            b in 0u64..200_000,
+        ) {
+            let (lo, hi) = (progress_of(a.min(b)), progress_of(a.max(b)));
+            prop_assert!(lo.level < hi.level || lo.percent <= hi.percent);
+        }
+    }
+
+    #[test]
+    fn fr_level_007_relaunch_keeps_saved_xp_until_setup_is_finished() {
+        // 지난 실행에서 쌓은 100점 = 2,000단위
+        assert_eq!(
+            apply_unless_onboarding(true, 2_000, &question()),
+            (2_000, None)
+        );
+    }
+
+    #[test]
+    fn fr_level_007_counts_only_questions_after_setup_is_finished() {
+        let (xp, _) = apply_unless_onboarding(true, 0, &question());
+        let (xp, _) = apply_unless_onboarding(false, xp, &question());
+        // 마친 뒤에는 시작 설정 창을 다시 열어도 setup_pending이 false라 계속 센다
+        let (xp, _) = apply_unless_onboarding(false, xp, &question());
+
+        // 마친 뒤의 질문 둘만 0.5점(10단위)씩
+        assert_eq!(xp, 20);
     }
 }
