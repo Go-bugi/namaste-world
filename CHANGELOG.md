@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.1.0-alpha.8](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.7...v0.1.0-alpha.8) (2026-12-23)
+
+
+### Features
+
+* **agent:** 데스크톱 앱에 든 Codex와 macOS Claude Code 감지 추가 ([#43](https://github.com/Go-bugi/namaste-world/issues/43)) ([aed7d15](https://github.com/Go-bugi/namaste-world/commit/aed7d15b5d246097a9dc36011339169a6f1d945c))
+* **onboarding:** 데스크톱 앱의 Claude Code 감지와 CLI 설치 안내 추가 ([#42](https://github.com/Go-bugi/namaste-world/issues/42)) ([241f358](https://github.com/Go-bugi/namaste-world/commit/241f358628eef88b3040f3113f938d58df11861a))
+* **onboarding:** 저장한 설정이 있으면 켤 때 작은 창을 바로 여는 동작과 종료 메뉴 추가 ([1993fb0](https://github.com/Go-bugi/namaste-world/commit/1993fb0b1a7e76b4b36caee3c4a5c16e61e13ad8))
+* **onboarding:** 저장한 설정이 있으면 켤 때 작은 창을 바로 여는 동작과 종료 메뉴 추가 ([9eb0b28](https://github.com/Go-bugi/namaste-world/commit/9eb0b2824c6cf19493dbcd9609f2b4f9d43be0af))
+* **onboarding:** 저장한 설정이 있으면 켤 때 작은 창을 바로 여는 동작과 종료 메뉴 추가 ([906f800](https://github.com/Go-bugi/namaste-world/commit/906f80021811038845b9b034e233b3a2cc10feae))
+* **onboarding:** 저장한 설정이 있으면 켤 때 작은 창을 바로 여는 동작과 종료 메뉴 추가 ([b3fbca5](https://github.com/Go-bugi/namaste-world/commit/b3fbca5addbf2b9c5409ba63af12ed1ef25b4b0e))
+* **onboarding:** 저장한 설정이 있으면 켤 때 작은 창을 바로 여는 동작과 종료 메뉴 추가 ([7f6b94c](https://github.com/Go-bugi/namaste-world/commit/7f6b94c14e9655fbb9e7a494df63792f0b2b5e56))
+* **onboarding:** 저장한 설정이 있으면 켤 때 작은 창을 바로 여는 동작과 종료 메뉴 추가 ([11e45e6](https://github.com/Go-bugi/namaste-world/commit/11e45e6de4f203387e7a7bb243c418da9503dc2f))
+* **onboarding:** 저장한 설정이 있으면 켤 때 작은 창을 바로 여는 동작과 종료 메뉴 추가 ([74d3a74](https://github.com/Go-bugi/namaste-world/commit/74d3a74607c8677325e9ed45f2060038ae2f22d7))
+* **scene:** 레벨 1 책상을 새 모델로 교체 ([9a3e462](https://github.com/Go-bugi/namaste-world/commit/9a3e4626e88517f02aef721ab457c207e9e8d290))
+* **scene:** 레벨 2 책상을 새 모델로 교체 ([d962519](https://github.com/Go-bugi/namaste-world/commit/d9625190d45e8bb988e155728781a41beefd24e9))
+* **scene:** 레벨 3 책상을 새 모델로 교체 ([0c5eb64](https://github.com/Go-bugi/namaste-world/commit/0c5eb6495782cb2907c25867d75b9580472d32e3))
+* **scene:** 레벨 4 책상을 새 모델로 교체 ([6a9775d](https://github.com/Go-bugi/namaste-world/commit/6a9775d63e07f0db3e91a53b489d86191ba8a971))
+* **scene:** 레벨 5 책상을 밝은 색 모델로 다시 교체 ([4307d26](https://github.com/Go-bugi/namaste-world/commit/4307d268ec863e7ac661ac7964e874ff00ff9771))
+* **scene:** 레벨 5 책상을 새 모델로 교체 ([886b12e](https://github.com/Go-bugi/namaste-world/commit/886b12e1a7b1b49ba5f85b92363134f7065f0c79))
+* **scene:** 레벨별 책상을 새 모델로 교체 ([0ca6b7f](https://github.com/Go-bugi/namaste-world/commit/0ca6b7f8d6c5fbce79d894cb7a903f4c7cdccd65))
+* **status:** 레벨, 경험치, 토큰 사용량을 보는 상태 탭 추가 ([1993fb0](https://github.com/Go-bugi/namaste-world/commit/1993fb0b1a7e76b4b36caee3c4a5c16e61e13ad8))
+* **status:** 레벨, 경험치, 토큰 사용량을 보는 상태 탭 추가 ([9eb0b28](https://github.com/Go-bugi/namaste-world/commit/9eb0b2824c6cf19493dbcd9609f2b4f9d43be0af))
+* **status:** 레벨, 경험치, 토큰 사용량을 보는 상태 탭 추가 ([906f800](https://github.com/Go-bugi/namaste-world/commit/906f80021811038845b9b034e233b3a2cc10feae))
+* **status:** 레벨, 경험치, 토큰 사용량을 보는 상태 탭 추가 ([b3fbca5](https://github.com/Go-bugi/namaste-world/commit/b3fbca5addbf2b9c5409ba63af12ed1ef25b4b0e))
+* **status:** 레벨, 경험치, 토큰 사용량을 보는 상태 탭 추가 ([7f6b94c](https://github.com/Go-bugi/namaste-world/commit/7f6b94c14e9655fbb9e7a494df63792f0b2b5e56))
+* **status:** 레벨, 경험치, 토큰 사용량을 보는 상태 탭 추가 ([11e45e6](https://github.com/Go-bugi/namaste-world/commit/11e45e6de4f203387e7a7bb243c418da9503dc2f))
+* **status:** 레벨, 경험치, 토큰 사용량을 보는 상태 탭 추가 ([74d3a74](https://github.com/Go-bugi/namaste-world/commit/74d3a74607c8677325e9ed45f2060038ae2f22d7))
+* **ui:** macOS 메뉴 막대 아이콘을 캐릭터 얼굴로 변경 ([#41](https://github.com/Go-bugi/namaste-world/issues/41)) ([42bee1c](https://github.com/Go-bugi/namaste-world/commit/42bee1c475855ff0c2ea2ae6f953630a60e0edaf))
+
+
+### Bug Fixes
+
+* **hook:** 심볼릭 링크로 연결한 WSL 설정이 훅 설치 때 지워지던 문제 수정 ([#44](https://github.com/Go-bugi/namaste-world/issues/44)) ([e3735c0](https://github.com/Go-bugi/namaste-world/commit/e3735c04c1641d8f4bac772898292f3e34b0528e))
+* **hook:** 윈도우에서 Claude Code 훅 이벤트가 앱에 오지 않던 문제 수정 ([#38](https://github.com/Go-bugi/namaste-world/issues/38)) ([5d897cc](https://github.com/Go-bugi/namaste-world/commit/5d897cc261e246bcd91fc6451ab5aeb468981263))
+* **scene:** 레벨 1 책상이 다른 레벨보다 벽과 바닥 끝에 붙어 있던 위치 조정 ([a0d8aba](https://github.com/Go-bugi/namaste-world/commit/a0d8aba163c0cd9259684bf83d8b6a41b7ba58c7))
+
 ## [0.1.0-alpha.7](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.6...v0.1.0-alpha.7) (2026-12-17)
 
 
