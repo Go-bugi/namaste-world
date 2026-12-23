@@ -59,7 +59,8 @@ export const SEATED_LIFT =
   (CHAIR.floorY + CHAIR.seatTopY) * CHAIR.scale - (SEATED_HIPS_Y - HIPS_TO_SEAT);
 
 /**
- * 레벨별 책상 모델과 모델에서 잰 값. 모두 노트북이 놓여 있고, 화면이 -z 쪽이라 앉는 쪽이 +z다.
+ * 레벨별 책상 모델과 모델에서 잰 값. 모두 화면이 -z 쪽이라 앉는 쪽이 +z다.
+ * 레벨 4는 노트북 대신 모니터와 키보드가 있어, `laptopTopY`와 `laptopCenterX`에 키보드 윗면과 가운데를 넣는다.
  * 노트북 본체 윗면과 가운데, 상판 폭과 깊이는 위를 보는 면을 모아 잰 값이다. 상판은 그중 가장 넓은 높이의 면이다.
  */
 export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: string }>> = {
@@ -101,15 +102,15 @@ export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: str
   },
   4: {
     url: './models/desk-level4.glb',
-    minX: -0.951,
-    maxX: 0.95,
-    minY: -0.77,
-    minZ: -0.656,
-    maxZ: 0.644,
-    laptopTopY: -0.023,
-    laptopCenterX: -0.048,
-    topWidth: 1.855,
-    topDepth: 1.235,
+    minX: -0.952,
+    maxX: 0.952,
+    minY: -0.671,
+    minZ: -0.475,
+    maxZ: 0.474,
+    laptopTopY: -0.08,
+    laptopCenterX: -0.105,
+    topWidth: 1.717,
+    topDepth: 0.947,
   },
   5: {
     url: './models/desk-level5.glb',
