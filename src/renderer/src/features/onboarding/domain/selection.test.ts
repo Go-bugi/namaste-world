@@ -23,7 +23,12 @@ const macos: Environment = { kind: 'macos' };
 const windows: Environment = { kind: 'windows' };
 const ubuntu: Environment = { kind: 'wsl', distro: 'Ubuntu' };
 
-const installed: AgentStatus = { status: 'installed', path: '/bin/x', version: '1.0.0' };
+const installed: AgentStatus = {
+  status: 'installed',
+  path: '/bin/x',
+  version: '1.0.0',
+  source: 'terminal',
+};
 const notInstalled: AgentStatus = { status: 'notInstalled' };
 
 const entry = (agent: AgentKind, environment: Environment, status: AgentStatus): AgentEntry => ({
@@ -79,8 +84,39 @@ describe('agentChoices', () => {
     );
 
     expect(choices).toEqual([
-      { key: codexWindows, agent: 'codex', environment: windows, label: 'Codex · Windows' },
-      { key: codexUbuntu, agent: 'codex', environment: ubuntu, label: 'Codex · WSL · Ubuntu' },
+      {
+        key: codexWindows,
+        agent: 'codex',
+        environment: windows,
+        label: 'Codex · Windows',
+        source: 'terminal',
+      },
+      {
+        key: codexUbuntu,
+        agent: 'codex',
+        environment: ubuntu,
+        label: 'Codex · WSL · Ubuntu',
+        source: 'terminal',
+      },
+    ]);
+  });
+
+  it('FR-AGENT-003 시나리오 3, 4: 데스크톱 앱이 받아 둔 것인지 터미널용인지를 선택지로 옮긴다', () => {
+    const choices = agentChoices(
+      detection(
+        entry('claude', windows, {
+          status: 'installed',
+          path: 'C:\\desktop\\claude.exe',
+          version: '2.1.355',
+          source: 'desktopApp',
+        }),
+        entry('codex', windows, installed),
+      ),
+    );
+
+    expect(choices.map((c) => [c.agent, c.source])).toEqual([
+      ['claude', 'desktopApp'],
+      ['codex', 'terminal'],
     ]);
   });
 

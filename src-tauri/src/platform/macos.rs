@@ -132,7 +132,7 @@ impl Host for AgentHost {
     async fn probe(&self, environment: &Environment) -> EnvProbe {
         match environment {
             Environment::Macos => {
-                Ok(probe_native(HostOs::Macos, &self.env, &self.home, None, None).await)
+                Ok(probe_native(HostOs::Macos, &self.env, &self.home, None, None, None).await)
             }
             Environment::Windows | Environment::Wsl { .. } => {
                 Err(FailureReason::EnvironmentError {
