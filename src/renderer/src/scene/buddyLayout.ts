@@ -116,16 +116,15 @@ export const DESK_MODELS: Readonly<Record<Level, DeskModel & { readonly url: str
   },
   5: {
     url: './models/desk-level5.glb',
-    minX: -0.951,
-    maxX: 0.95,
-    minY: -0.584,
-    minZ: -0.415,
-    // 옆에 걸린 헤드폰이 상판보다 앞으로 나와 있어 상판 앞 모서리를 잰다
-    maxZ: 0.365,
-    laptopTopY: -0.014,
-    laptopCenterX: -0.071,
-    topWidth: 1.808,
-    topDepth: 0.735,
+    minX: -0.95,
+    maxX: 0.941,
+    minY: -0.592,
+    minZ: -0.491,
+    maxZ: 0.44,
+    laptopTopY: -0.022,
+    laptopCenterX: -0.066,
+    topWidth: 1.809,
+    topDepth: 0.827,
   },
 };
 
