@@ -61,16 +61,14 @@ pub fn plugins<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<
     builder
 }
 
-/// macOS가 아니면 앱 아이콘을 알림 영역 아이콘으로 쓴다.
+/// macOS가 아니면 색을 입힌 캐릭터 얼굴을 알림 영역 아이콘으로 쓴다.
+/// 앱 아이콘은 창에 맞춘 큰 그림(배율 100%에서 32×32)을 줄여 쓰게 되어 눈과 콧수염이 번지므로, 작은 크기에 맞춘 `tray-color.png`를 따로 쓴다.
 #[cfg(not(target_os = "macos"))]
 pub fn tray_icon<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
+    _app: &tauri::AppHandle<R>,
     builder: tauri::tray::TrayIconBuilder<R>,
 ) -> tauri::tray::TrayIconBuilder<R> {
-    match app.default_window_icon() {
-        Some(icon) => builder.icon(icon.clone()),
-        None => builder,
-    }
+    builder.icon(tauri::include_image!("./icons/tray-color.png"))
 }
 
 /// macOS가 아니면 앱 이벤트에서 따로 할 일이 없다.

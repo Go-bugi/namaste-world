@@ -37,6 +37,7 @@
     "test:watch": "vitest",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
     "sdd:check": "node --test \"scripts/*.test.mjs\"",
+    "icons": "node scripts/build-app-icon.mjs",
     "floorplan": "node floorplan/serve.mjs",
     "floorplan:stop": "node floorplan/serve.mjs --stop",
     "build": "pnpm run typecheck && vite build",
