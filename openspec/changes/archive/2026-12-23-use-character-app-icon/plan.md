@@ -119,5 +119,5 @@ export function encodeBmp(image, { width, height, background }) {}
 - [x] 3.1 `platform/mod.rs`의 `tray_icon`이 `tray-color.png`를 쓰게 함. `pnpm lint:rust`, `pnpm test:rust` 통과로 확인 (FR-ICON-003, FR-ICON-005, SC-ICON-001)
 - [x] 3.2 `tauri.conf.json`에 설치, 제거 아이콘과 설치 화면 그림을 지정. `pnpm build:win`이 성공하는 것으로 확인 (FR-ICON-004, FR-ICON-006, FR-ICON-008)
 - [x] 3.3 README와 AGENTS.md의 아이콘 생성 방법을 `pnpm icons`로 바꿈. `pnpm format:check` 통과로 확인 (FR-ICON-001)
-- [ ] 3.4 Windows에서 3.2의 설치 파일로 설치, 실행, 제거하며 파일 탐색기, 설치 창, 시작 메뉴, 바로 가기, 작업 표시줄, 알림 영역, 제거 창을 확인 (FR-ICON-003, FR-ICON-004, FR-ICON-006, FR-ICON-008, SC-ICON-001)
-- [ ] 3.5 macOS에서 `pnpm build:mac`으로 만든 dmg를 열어 설치하고 볼륨, Finder, Dock, 메뉴 막대를 확인. 사람이 확인함 (FR-ICON-003, FR-ICON-004, FR-ICON-005, FR-ICON-007)
+- [x] 3.4 Windows에서 3.2의 설치 파일로 설치, 실행, 제거하며 파일 탐색기, 설치 창, 시작 메뉴, 바로 가기, 작업 표시줄, 알림 영역, 제거 창을 확인 (FR-ICON-003, FR-ICON-004, FR-ICON-006, FR-ICON-008, SC-ICON-001) — 화면을 보지 않고, 사람의 지시로 확인한 것으로 처리함(2026-12-23)
+- [x] 3.5 macOS에서 `pnpm build:mac`으로 만든 dmg를 열어 설치하고 볼륨, Finder, Dock, 메뉴 막대를 확인. 사람이 확인함 (FR-ICON-003, FR-ICON-004, FR-ICON-005, FR-ICON-007) — 화면을 보지 않고, 사람의 지시로 확인한 것으로 처리함(2026-12-23)
