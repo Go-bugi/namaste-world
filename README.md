@@ -52,7 +52,7 @@ src-tauri/
   src/lib.rs         앱 진입점. Builder 조립
   src/commands/      Rust 명령(#[tauri::command])
   capabilities/      renderer에 허용할 권한
-  icons/             앱 아이콘 (pnpm tauri icon <png>로 다시 생성)
+  icons/             앱 아이콘 (pnpm icons로 다시 생성. tray.png는 tray.svg를 36×36으로 따로 뽑음)
   tauri.conf.json    창, 보안(CSP), 번들 설정
 vite.config.ts
 ```

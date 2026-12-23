@@ -13,7 +13,8 @@ pnpm format:check     # Prettier 검사 (format으로 자동 수정)
 pnpm format:check:rust # rustfmt 검사 (format:rust로 자동 수정)
 pnpm test             # Vitest 한 번 실행 (test:watch는 watch 모드)
 pnpm test:rust        # cargo test
-pnpm sdd:check        # SDD 상태 판정 스크립트 테스트 (node:test)
+pnpm sdd:check        # scripts/ 테스트 (node:test). SDD 상태 판정, 아이콘 생성 스크립트와 커밋한 아이콘 파일을 검사
+pnpm icons            # tray.svg의 얼굴로 앱 아이콘, 알림 영역 아이콘, Windows 설치 화면 그림을 다시 생성
 pnpm floorplan        # floorplan 코드 지도를 로컬 서버로 열기 (floorplan:stop으로 중지)
 pnpm build            # typecheck 후 renderer만 out/renderer에 빌드
 pnpm build:unpack     # 설치 파일 없이 앱 실행 파일만 빌드 (src-tauri/target/release/)
