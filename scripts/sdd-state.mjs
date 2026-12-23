@@ -209,16 +209,18 @@ function hashesOf(change) {
 }
 
 function validate(change) {
-  const bin = join(ROOT, 'node_modules', '.bin', 'openspec');
+  // .bin의 실행 파일은 Windows에서 .CMD라 execFile로 띄울 수 없으므로 JS 파일을 node로 실행한다
+  const cli = join(ROOT, 'node_modules', '@fission-ai', 'openspec', 'bin', 'openspec.js');
   let out;
   try {
-    out = execFileSync(bin, ['validate', change, '--strict', '--json'], {
+    out = execFileSync(process.execPath, [cli, 'validate', change, '--strict', '--json'], {
       cwd: ROOT,
       env: { ...process.env, OPENSPEC_TELEMETRY: '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (error) {
-    // 검사에 실패하면 종료 코드 1로 끝나지만 stdout에는 결과 JSON이 있다
+    // 검사에 실패하면 종료 코드 1로 끝나지만 stdout에는 결과 JSON이 있다. 띄우지 못했으면 stdout이 없다
+    if (!error.stdout?.length) throw error;
     out = error.stdout;
   }
   const problems = refusals(JSON.parse(out.toString()));

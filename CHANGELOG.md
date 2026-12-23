@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.0-alpha.7](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.6...v0.1.0-alpha.7) (2026-12-17)
+
+
+### Bug Fixes
+
+* **agent:** 디버거 환경 변수가 넘어가 로그인 확인과 요약이 실패하던 문제 수정 ([df1b3d9](https://github.com/Go-bugi/namaste-world/commit/df1b3d949180ee4483ec88699eb8ff88acf6f89c))
+* **agent:** 디버거 환경 변수가 넘어가 로그인 확인과 요약이 실패하던 문제 수정 ([06ab859](https://github.com/Go-bugi/namaste-world/commit/06ab8593a814797146219f392b62977d344a1088))
+* **agent:** 디버거 환경 변수가 넘어가 로그인 확인과 요약이 실패하던 문제 수정 ([59735a2](https://github.com/Go-bugi/namaste-world/commit/59735a2c023965c887306d6dda942ca0dd521504))
+* **agent:** 디버거 환경 변수가 넘어가 로그인 확인과 요약이 실패하던 문제 수정 ([990d34f](https://github.com/Go-bugi/namaste-world/commit/990d34f22880eee82b8d7e2c97f4b6374dd01ecb))
+* **recap:** 영상이 끝나거나 건너뛴 뒤에도 웅얼거림이 남던 문제 수정 ([df1b3d9](https://github.com/Go-bugi/namaste-world/commit/df1b3d949180ee4483ec88699eb8ff88acf6f89c))
+* **recap:** 영상이 끝나거나 건너뛴 뒤에도 웅얼거림이 남던 문제 수정 ([06ab859](https://github.com/Go-bugi/namaste-world/commit/06ab8593a814797146219f392b62977d344a1088))
+* **recap:** 영상이 끝나거나 건너뛴 뒤에도 웅얼거림이 남던 문제 수정 ([59735a2](https://github.com/Go-bugi/namaste-world/commit/59735a2c023965c887306d6dda942ca0dd521504))
+* **recap:** 영상이 끝나거나 건너뛴 뒤에도 웅얼거림이 남던 문제 수정 ([990d34f](https://github.com/Go-bugi/namaste-world/commit/990d34f22880eee82b8d7e2c97f4b6374dd01ecb))
+* **recap:** 질문 앞에 IDE 문맥 블록이 붙으면 하루 정리 요약이 빠지던 문제 수정 ([df1b3d9](https://github.com/Go-bugi/namaste-world/commit/df1b3d949180ee4483ec88699eb8ff88acf6f89c))
+* **recap:** 질문 앞에 IDE 문맥 블록이 붙으면 하루 정리 요약이 빠지던 문제 수정 ([06ab859](https://github.com/Go-bugi/namaste-world/commit/06ab8593a814797146219f392b62977d344a1088))
+* **recap:** 질문 앞에 IDE 문맥 블록이 붙으면 하루 정리 요약이 빠지던 문제 수정 ([59735a2](https://github.com/Go-bugi/namaste-world/commit/59735a2c023965c887306d6dda942ca0dd521504))
+* **recap:** 질문 앞에 IDE 문맥 블록이 붙으면 하루 정리 요약이 빠지던 문제 수정 ([990d34f](https://github.com/Go-bugi/namaste-world/commit/990d34f22880eee82b8d7e2c97f4b6374dd01ecb))
+* **scene:** 빌드한 앱에서 캐릭터 텍스처가 빠지는 문제 수정 ([5c1cd0a](https://github.com/Go-bugi/namaste-world/commit/5c1cd0a157ef5e798a87ed2b9edcd16bb9270336))
+
 ## [0.1.0-alpha.6](https://github.com/Go-bugi/namaste-world/compare/v0.1.0-alpha.5...v0.1.0-alpha.6) (2026-12-17)
 
 

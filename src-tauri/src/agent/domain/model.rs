@@ -55,6 +55,17 @@ pub enum FailureReason {
     EnvironmentError { message: String },
 }
 
+/// 감지한 실행 파일이 어디에서 왔는가(FR-AGENT-003).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum InstallSource {
+    /// 사용자가 터미널에서 쓰려고 설치한 것
+    Terminal,
+    /// 데스크톱 앱에 든 것. 터미널에는 그 에이전트의 명령이 없다
+    DesktopApp,
+}
+
 /// 한 환경에서 한 에이전트의 상태.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(
@@ -67,6 +78,7 @@ pub enum AgentStatus {
     Installed {
         path: String,
         version: String,
+        source: InstallSource,
     },
     NotInstalled,
     Failed {
@@ -116,6 +128,7 @@ pub struct Target {
 pub struct Found {
     pub path: String,
     pub version_output: Option<String>,
+    pub source: InstallSource,
 }
 
 /// 한 환경의 프로브 결과. 찾지 못한 에이전트는 맵에 없다. `Err`면 환경 자체를 확인하지 못했다.

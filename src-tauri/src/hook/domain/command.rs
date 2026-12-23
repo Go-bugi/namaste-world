@@ -1,6 +1,7 @@
 use super::model::{InstallTarget, ShellFamily};
 use crate::agent::domain::model::{AgentEntry, AgentKind, AgentStatus};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 
 /// 앱 훅 항목에 들어가는 표시. 이 문자열이 handler의 `command`나 `args`에 있으면 앱 항목이다.
 pub const HOOK_MARKER: &str = "namaste-world-hook";
@@ -102,8 +103,8 @@ fn version_at_least(version: &str, min: (u64, u64, u64)) -> bool {
 ///
 /// - Posix: `{"type":"command","command":"<sh 한 줄>","timeout":t}`
 /// - Windows + Codex: `{"type":"command","command":"<cmd 한 줄>","timeout":t}`. Codex가 `cmd.exe /C`로 실행한다.
-/// - Windows + Claude Code: `{"type":"command","command":"cmd.exe","args":["/d","/c","<cmd 한 줄>"],"timeout":t}`.
-///   Git Bash가 있든 없든 셸을 거치지 않고 `cmd.exe`를 바로 실행한다.
+/// - Windows + Claude Code: `{"type":"command","command":"cmd.exe","args":["/d","/c",<cmd 토큰들>],"timeout":t}`.
+///   Git Bash가 있든 없든 셸을 거치지 않고 `cmd.exe`를 바로 실행한다. 토큰을 나누는 이유는 `windows_args`에 있다.
 ///
 /// 어느 쪽이든 스크립트가 없으면 입력만 읽고 성공으로 끝난다. `t`는 `SessionEnd`만 3, 나머지는 5(초)다.
 pub fn hook_handler(target: &InstallTarget, shell: ShellFamily, event: &str) -> Value {
@@ -123,7 +124,7 @@ pub fn hook_handler(target: &InstallTarget, shell: ShellFamily, event: &str) -> 
         (ShellFamily::Windows, AgentKind::Claude) => json!({
             "type": "command",
             "command": "cmd.exe",
-            "args": ["/d", "/c", windows_line(target, agent, event)],
+            "args": windows_args(target, agent, event),
             "timeout": timeout
         }),
     }
@@ -138,16 +139,54 @@ fn posix_line(target: &InstallTarget, agent: &str, event: &str) -> String {
     )
 }
 
+fn windows_script(target: &InstallTarget) -> String {
+    format!(r"{}\.namaste-world\hooks\namaste-hook.cmd", target.home)
+}
+
 /// cmd 훅 명령 한 줄. 표시는 스크립트가 무시하는 세 번째 인자로 넣는다.
 fn windows_line(target: &InstallTarget, agent: &str, event: &str) -> String {
-    let script = format!(r"{}\.namaste-world\hooks\namaste-hook.cmd", target.home);
+    let script = windows_script(target);
     format!(r#"if exist "{script}" ("{script}" {agent} {event} {HOOK_MARKER}) else (more >nul)"#)
+}
+
+/// `windows_line`과 같은 명령을 토큰마다 나눈 `cmd.exe` 인자. Claude Code는 인자 안의 큰따옴표를 `\"`로 바꿔 넘기는데
+/// cmd는 이를 이스케이프로 읽지 않아 경로를 찾지 못한다. 그래서 큰따옴표가 든 인자를 만들지 않는다.
+fn windows_args<'a>(target: &InstallTarget, agent: &'a str, event: &'a str) -> Vec<Cow<'a, str>> {
+    let script = cmd_token(&windows_script(target));
+    let before = ["/d", "/c", "if", "exist"].map(Cow::from);
+    let run = [
+        Cow::from(script.clone()),
+        "(".into(),
+        script.into(),
+        agent.into(),
+        event.into(),
+        HOOK_MARKER.into(),
+        ")".into(),
+    ];
+    let otherwise = ["else", "(", "more", ">nul", ")"].map(Cow::from);
+    before.into_iter().chain(run).chain(otherwise).collect()
+}
+
+/// cmd가 한 단어로 읽을 경로. 공백이 있으면 실행하는 쪽이 큰따옴표로 감싸므로 그대로 두고,
+/// 없으면 감싸지 않으므로 cmd가 특별하게 읽는 글자 앞에 `^`를 붙인다.
+fn cmd_token(path: &str) -> String {
+    if path.contains([' ', '\t']) {
+        return path.to_owned();
+    }
+    path.chars()
+        .flat_map(|c| {
+            matches!(c, '&' | '(' | ')' | '^')
+                .then_some('^')
+                .into_iter()
+                .chain([c])
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::domain::model::{AgentStatus, Environment, FailureReason};
+    use crate::agent::domain::model::{AgentStatus, Environment, FailureReason, InstallSource};
     use serde_json::json;
 
     const CLAUDE_EVENTS: [&str; 31] = [
@@ -256,11 +295,33 @@ mod tests {
         )
     }
 
+    fn windows_args(script: &str, event: &str) -> Value {
+        json!([
+            "/d",
+            "/c",
+            "if",
+            "exist",
+            script,
+            "(",
+            script,
+            "claude",
+            event,
+            "namaste-world-hook",
+            ")",
+            "else",
+            "(",
+            "more",
+            ">nul",
+            ")"
+        ])
+    }
+
     #[test]
     fn fr_hook_002_installs_only_installed_entries() {
         assert!(should_install(&entry(AgentStatus::Installed {
             path: "/usr/bin/codex".into(),
             version: "0.146.0".into(),
+            source: InstallSource::Terminal,
         })));
     }
 
@@ -363,10 +424,48 @@ mod tests {
             json!({
                 "type": "command",
                 "command": "cmd.exe",
-                "args": ["/d", "/c", windows_line("claude", "Stop")],
+                "args": windows_args(r"C:\Users\홍 길동\.namaste-world\hooks\namaste-hook.cmd", "Stop"),
                 "timeout": 5
             })
         );
+    }
+
+    #[test]
+    fn fr_hook_011_windows_claude_args_have_no_quotes() {
+        for event in hook_events(AgentKind::Claude, "2.1.325") {
+            let handler = hook_handler(
+                &windows_target(AgentKind::Claude),
+                ShellFamily::Windows,
+                event,
+            );
+            let args = handler["args"].as_array().expect("args");
+            assert!(
+                args.iter().all(|arg| !arg.as_str().unwrap().contains('"')),
+                "{handler}"
+            );
+        }
+    }
+
+    #[test]
+    fn fr_hook_011_windows_claude_escapes_cmd_characters_only_without_spaces() {
+        let cases = [
+            (r"C:\Users\kim(dev)", r"C:\Users\kim^(dev^)"),
+            (r"C:\Users\a&b^c", r"C:\Users\a^&b^^c"),
+            // 공백이 있으면 Claude Code가 큰따옴표로 감싸므로 그대로 둔다
+            (r"C:\Users\a b&(c)", r"C:\Users\a b&(c)"),
+        ];
+        for (home, written) in cases {
+            let target = InstallTarget {
+                home: home.into(),
+                ..windows_target(AgentKind::Claude)
+            };
+            let script = format!(r"{written}\.namaste-world\hooks\namaste-hook.cmd");
+            assert_eq!(
+                hook_handler(&target, ShellFamily::Windows, "Stop")["args"],
+                windows_args(&script, "Stop"),
+                "{home}"
+            );
+        }
     }
 
     #[test]

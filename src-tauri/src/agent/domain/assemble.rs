@@ -1,6 +1,6 @@
 use super::model::{
-    AgentEntry, AgentKind, AgentStatus, Detection, EnvProbe, Environment, FailureReason, HostOs,
-    Target, Trigger,
+    AgentEntry, AgentKind, AgentStatus, Detection, EnvProbe, Environment, FailureReason, Found,
+    HostOs, Target, Trigger,
 };
 use super::parse::parse_version;
 use std::path::{Path, PathBuf};
@@ -32,6 +32,7 @@ pub fn entries_for(environment: &Environment, probe: &EnvProbe) -> Vec<AgentEntr
                 Some(version) => AgentStatus::Installed {
                     path: found.path.clone(),
                     version,
+                    source: found.source,
                 },
                 None => AgentStatus::Failed {
                     reason: FailureReason::VersionUnreadable,
@@ -61,8 +62,8 @@ fn entries_with(
 ///
 /// - macOS 기본 폴더: `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`,
 ///   `~/.npm-global/bin`, `~/.bun/bin`, `~/.volta/bin`
-/// - Windows 기본 폴더: `%USERPROFILE%\.local\bin`, `%APPDATA%\npm`, `%LOCALAPPDATA%\Microsoft\WinGet\Links`.
-///   `app_data`, `local_app_data`가 `None`이면 그 폴더는 뺀다.
+/// - Windows 기본 폴더: `%USERPROFILE%\.local\bin`, `%APPDATA%\npm`, `%LOCALAPPDATA%\Microsoft\WinGet\Links`,
+///   `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`(Codex 공식 설치 스크립트). `app_data`, `local_app_data`가 `None`이면 그 폴더는 뺀다.
 pub fn search_dirs(
     os: HostOs,
     path_env: &str,
@@ -88,6 +89,12 @@ pub fn search_dirs(
             Some(home.join(".local").join("bin")),
             app_data.map(|dir| dir.join("npm")),
             local_app_data.map(|dir| dir.join("Microsoft").join("WinGet").join("Links")),
+            local_app_data.map(|dir| {
+                dir.join("Programs")
+                    .join("OpenAI")
+                    .join("Codex")
+                    .join("bin")
+            }),
         ]
         .into_iter()
         .flatten()
@@ -115,6 +122,63 @@ pub fn executable_names(os: HostOs, agent: AgentKind) -> Vec<String> {
     }
 }
 
+/// 찾은 순서대로 받은 실행 파일 가운데 쓸 것 하나(FR-AGENT-001).
+/// 버전을 읽을 수 있는 첫 번째이고, 하나도 없으면 맨 앞의 것이다. 비어 있으면 None이다.
+pub fn pick_found(candidates: Vec<Found>) -> Option<Found> {
+    let index = candidates
+        .iter()
+        .position(|found| {
+            found
+                .version_output
+                .as_deref()
+                .and_then(parse_version)
+                .is_some()
+        })
+        .unwrap_or(0);
+    candidates.into_iter().nth(index)
+}
+
+/// Claude 데스크톱 앱이 받아 둔 Claude Code 실행 파일 가운데 버전이 가장 높은 것.
+/// 경로는 `.../claude-code/<버전>/.../claude.exe`(macOS는 `claude`) 모양이고, 버전을 읽을 수 없는 경로는 뺀다.
+pub fn newest_desktop_claude(files: Vec<PathBuf>) -> Option<PathBuf> {
+    files
+        .into_iter()
+        .filter_map(|path| desktop_claude_version(&path).map(|version| (version, path)))
+        .max()
+        .map(|(_, path)| path)
+}
+
+/// `claude-code` 폴더 바로 아래 폴더 이름에서 읽은 버전.
+/// 문자열로 비교하면 `2.1.99`가 `2.1.355`보다 커지므로 숫자로 바꾼다.
+fn desktop_claude_version(path: &Path) -> Option<Vec<u32>> {
+    path.iter()
+        .skip_while(|part| *part != "claude-code")
+        .nth(1)?
+        .to_str()?
+        .split('.')
+        .map(|number| number.parse().ok())
+        .collect()
+}
+
+/// Store로 설치한 Codex 데스크톱 앱의 설치 폴더마다 그 안의 Codex 실행 파일 위치(FR-AGENT-019).
+/// 순서는 `package_dirs` 순서 그대로다. 파일이 실제로 있는지는 보지 않는다.
+pub fn windows_codex_app_files(package_dirs: &[PathBuf]) -> Vec<PathBuf> {
+    package_dirs
+        .iter()
+        .map(|dir| dir.join("app").join("resources").join("codex.exe"))
+        .collect()
+}
+
+/// macOS에서 Codex 데스크톱 앱에 든 Codex 실행 파일이 있을 수 있는 위치(FR-AGENT-019).
+/// 앱 이름은 `ChatGPT.app`이나 `Codex.app`이다. 파일이 실제로 있는지는 보지 않는다.
+pub fn macos_codex_app_files(home: &Path) -> Vec<PathBuf> {
+    [PathBuf::from("/Applications"), home.join("Applications")]
+        .iter()
+        .flat_map(|dir| ["ChatGPT.app", "Codex.app"].map(|app| dir.join(app)))
+        .map(|app| app.join("Contents").join("Resources").join("codex"))
+        .collect()
+}
+
 /// 감지 결과에서 `agent`와 `environment`가 같고 설치됨인 항목의 실행 파일 경로. 없으면 None.
 pub fn installed_path(
     detection: &Detection,
@@ -137,7 +201,7 @@ pub fn installed_path(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::domain::model::{AgentStatus, FailureReason, Found};
+    use crate::agent::domain::model::{AgentStatus, FailureReason, Found, InstallSource};
     use std::collections::BTreeMap;
 
     fn ubuntu() -> Environment {
@@ -158,6 +222,7 @@ mod tests {
         Found {
             path: path.to_string(),
             version_output: version_output.map(str::to_string),
+            source: InstallSource::Terminal,
         }
     }
 
@@ -225,6 +290,7 @@ mod tests {
                     AgentStatus::Installed {
                         path: "/Users/u/.local/bin/claude".to_string(),
                         version: "2.1.322".to_string(),
+                        source: InstallSource::Terminal,
                     }
                 ),
                 entry(
@@ -233,6 +299,7 @@ mod tests {
                     AgentStatus::Installed {
                         path: "/opt/homebrew/bin/codex".to_string(),
                         version: "0.146.0".to_string(),
+                        source: InstallSource::Terminal,
                     }
                 ),
             ]
@@ -274,6 +341,7 @@ mod tests {
                 AgentStatus::Installed {
                     path: "/home/user/.local/bin/claude".to_string(),
                     version: "2.1.322".to_string(),
+                    source: InstallSource::Terminal,
                 }
             )
         );
@@ -424,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn fr_agent_001_windows_dirs_include_npm_and_winget() {
+    fn fr_agent_001_windows_dirs_include_npm_winget_and_codex_installer() {
         let home = Path::new("C:\\Users\\u");
         let app_data = Path::new("C:\\Users\\u\\AppData\\Roaming");
         let local_app_data = Path::new("C:\\Users\\u\\AppData\\Local");
@@ -446,7 +514,78 @@ mod tests {
                     .join("Microsoft")
                     .join("WinGet")
                     .join("Links"),
+                local_app_data
+                    .join("Programs")
+                    .join("OpenAI")
+                    .join("Codex")
+                    .join("bin"),
             ]
+        );
+    }
+
+    #[test]
+    fn fr_agent_001_pick_found_skips_unreadable_executables_in_front() {
+        let failed = found("C:\\old\\claude.exe", None);
+        let garbled = found("C:\\older\\claude.exe", Some("error: something broke"));
+        let new = found(
+            "C:\\Users\\u\\.local\\bin\\claude.exe",
+            Some("2.1.355 (Claude Code)"),
+        );
+
+        assert_eq!(pick_found(vec![failed, garbled, new.clone()]), Some(new));
+    }
+
+    #[test]
+    fn fr_agent_001_pick_found_uses_first_readable_not_highest_version() {
+        let first = found("/a/claude", Some("2.1.99 (Claude Code)"));
+        let second = found("/b/claude", Some("2.1.355 (Claude Code)"));
+
+        assert_eq!(pick_found(vec![first.clone(), second]), Some(first));
+    }
+
+    #[test]
+    fn fr_agent_003_pick_found_with_no_readable_version_becomes_version_unreadable() {
+        let first = found("/a/claude", None);
+        let second = found("/b/claude", Some("error: something broke"));
+
+        let picked = pick_found(vec![first.clone(), second]);
+
+        assert_eq!(picked, Some(first));
+        let probe: EnvProbe = Ok(picked
+            .into_iter()
+            .map(|found| (AgentKind::Claude, found))
+            .collect());
+        assert_eq!(
+            entries_for(&Environment::Windows, &probe)[0].status,
+            AgentStatus::Failed {
+                reason: FailureReason::VersionUnreadable
+            }
+        );
+    }
+
+    #[test]
+    fn fr_agent_001_pick_found_without_candidates_is_none() {
+        assert_eq!(pick_found(vec![]), None);
+    }
+
+    #[test]
+    fn fr_agent_003_picked_desktop_app_executable_keeps_its_source() {
+        let desktop = Found {
+            source: InstallSource::DesktopApp,
+            ..found("C:\\desktop\\claude.exe", Some("2.1.355 (Claude Code)"))
+        };
+        let probe: EnvProbe = Ok(pick_found(vec![desktop])
+            .into_iter()
+            .map(|found| (AgentKind::Claude, found))
+            .collect());
+
+        assert_eq!(
+            entries_for(&Environment::Windows, &probe)[0].status,
+            AgentStatus::Installed {
+                path: "C:\\desktop\\claude.exe".to_string(),
+                version: "2.1.355".to_string(),
+                source: InstallSource::DesktopApp,
+            }
         );
     }
 
@@ -455,6 +594,89 @@ mod tests {
         let home = Path::new("C:\\Users\\u");
         let dirs = search_dirs(HostOs::Windows, "", home, None, None);
         assert_eq!(dirs, vec![home.join(".local").join("bin")]);
+    }
+
+    #[test]
+    fn fr_agent_001_newest_desktop_claude_compares_versions_as_numbers() {
+        let root = Path::new("Claude").join("claude-code");
+        let old = root.join("2.1.99").join("claude.exe");
+        let new = root.join("2.1.355").join("3a052a0fad0a").join("claude.exe");
+
+        assert_eq!(
+            newest_desktop_claude(vec![new.clone(), old.clone()]),
+            Some(new.clone())
+        );
+        assert_eq!(newest_desktop_claude(vec![old, new.clone()]), Some(new));
+    }
+
+    #[test]
+    fn fr_agent_001_desktop_claude_without_version_folder_is_ignored() {
+        let root = Path::new("Claude").join("claude-code");
+
+        assert_eq!(newest_desktop_claude(vec![]), None);
+        assert_eq!(
+            newest_desktop_claude(vec![
+                root.join("claude.exe"),
+                root.join("tmp").join("claude.exe"),
+                Path::new("other").join("2.1.355").join("claude.exe"),
+            ]),
+            None
+        );
+    }
+
+    #[test]
+    fn fr_agent_019_newest_desktop_claude_reads_macos_app_bundle_paths() {
+        let root = Path::new("/Users/u/Library/Application Support/Claude/claude-code");
+        let in_bundle = |version: &str| {
+            root.join(version)
+                .join("claude.app")
+                .join("Contents")
+                .join("MacOS")
+                .join("claude")
+        };
+        let plain = |version: &str| root.join(version).join("claude");
+
+        assert_eq!(
+            newest_desktop_claude(vec![plain("2.1.99"), in_bundle("2.1.355")]),
+            Some(in_bundle("2.1.355"))
+        );
+        assert_eq!(
+            newest_desktop_claude(vec![plain("2.1.355"), in_bundle("2.1.99")]),
+            Some(plain("2.1.355"))
+        );
+    }
+
+    #[test]
+    fn fr_agent_019_windows_codex_is_in_resources_of_each_package() {
+        let old = Path::new("WindowsApps").join("OpenAI.Codex_1");
+        let new = Path::new("WindowsApps").join("OpenAI.Codex_2");
+
+        assert_eq!(
+            windows_codex_app_files(&[new.clone(), old.clone()]),
+            vec![
+                new.join("app").join("resources").join("codex.exe"),
+                old.join("app").join("resources").join("codex.exe"),
+            ]
+        );
+        assert_eq!(windows_codex_app_files(&[]), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn fr_agent_019_macos_codex_is_looked_up_in_system_then_home_applications() {
+        let home = Path::new("/Users/u");
+        let codex_in = |app: PathBuf| app.join("Contents").join("Resources").join("codex");
+        let system = Path::new("/Applications");
+        let user = home.join("Applications");
+
+        assert_eq!(
+            macos_codex_app_files(home),
+            vec![
+                codex_in(system.join("ChatGPT.app")),
+                codex_in(system.join("Codex.app")),
+                codex_in(user.join("ChatGPT.app")),
+                codex_in(user.join("Codex.app")),
+            ]
+        );
     }
 
     #[test]
@@ -532,6 +754,44 @@ mod tests {
                     expected
                 );
             }
+
+            // 속성: 버전을 읽을 수 있는 첫 번째이고, 하나도 없으면 맨 앞의 것이다
+            #[test]
+            fn fr_agent_001_pick_found_is_first_readable_or_front(
+                readable in prop::collection::vec(any::<bool>(), 0..8),
+            ) {
+                let candidates: Vec<Found> = readable
+                    .iter()
+                    .enumerate()
+                    .map(|(index, readable)| {
+                        found(&format!("/bin{index}/claude"), readable.then_some("2.1.355"))
+                    })
+                    .collect();
+                let expected = readable
+                    .iter()
+                    .position(|readable| *readable)
+                    .or((!readable.is_empty()).then_some(0))
+                    .map(|index| candidates[index].clone());
+
+                prop_assert_eq!(pick_found(candidates), expected);
+            }
+
+            // 속성: 설치 폴더마다 그 폴더 안의 파일 하나를 입력 순서대로 낸다
+            #[test]
+            fn fr_agent_019_windows_codex_files_follow_package_order(
+                names in prop::collection::vec("[A-Za-z0-9._]{1,12}", 0..6),
+            ) {
+                let packages: Vec<PathBuf> = names
+                    .iter()
+                    .map(|name| Path::new("WindowsApps").join(name))
+                    .collect();
+                let expected: Vec<PathBuf> = packages
+                    .iter()
+                    .map(|package| package.join("app").join("resources").join("codex.exe"))
+                    .collect();
+
+                prop_assert_eq!(windows_codex_app_files(&packages), expected);
+            }
         }
     }
 }
@@ -539,7 +799,7 @@ mod tests {
 #[cfg(test)]
 mod installed_path_tests {
     use super::*;
-    use crate::agent::domain::model::FailureReason;
+    use crate::agent::domain::model::{FailureReason, InstallSource};
     use proptest::prelude::*;
 
     fn ubuntu() -> Environment {
@@ -552,6 +812,7 @@ mod installed_path_tests {
         AgentStatus::Installed {
             path: path.to_string(),
             version: "1.0.0".to_string(),
+            source: InstallSource::Terminal,
         }
     }
 

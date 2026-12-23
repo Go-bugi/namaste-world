@@ -11,7 +11,7 @@ mod windows;
 #[cfg(target_os = "macos")]
 pub use macos::{
     app_dir, git_bash_available, hook_target, on_run_event, on_window_event, plugins,
-    read_shell_env, show_over_full_screen, AgentCli, AgentHost, DETECT_AT_STARTUP,
+    read_shell_env, show_over_full_screen, tray_icon, AgentCli, AgentHost, DETECT_AT_STARTUP,
 };
 #[cfg(target_os = "windows")]
 pub use windows::{
@@ -67,6 +67,18 @@ pub fn show_over_full_screen(_window: &tauri::WebviewWindow) {}
 #[cfg(not(target_os = "macos"))]
 pub fn plugins<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
+}
+
+/// macOS가 아니면 앱 아이콘을 알림 영역 아이콘으로 쓴다.
+#[cfg(not(target_os = "macos"))]
+pub fn tray_icon<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    builder: tauri::tray::TrayIconBuilder<R>,
+) -> tauri::tray::TrayIconBuilder<R> {
+    match app.default_window_icon() {
+        Some(icon) => builder.icon(icon.clone()),
+        None => builder,
+    }
 }
 
 /// macOS가 아니면 앱 이벤트에서 따로 할 일이 없다.

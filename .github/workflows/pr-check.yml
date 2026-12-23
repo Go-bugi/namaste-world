@@ -106,4 +106,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run sdd:check
       - run: pnpm exec openspec schema validate namaste
-      - run: pnpm exec openspec validate --all --strict
+      - run: pnpm exec openspec validate --specs --strict
+      # 제안서만 있는 변경은 아직 delta 스펙을 쓰기 전이라 건너뛴다.
+      # specs/나 뒤 단계 산출물이 하나라도 있으면 검사한다.
+      - name: Validate changes
+        run: |
+          failed=0
+          for dir in openspec/changes/*/; do
+            change=$(basename "$dir")
+            [[ "$change" == archive ]] && continue
+            if [[ -f "$dir/proposal.md" && ! -e "$dir/specs" && ! -e "$dir/clarify.md" && ! -e "$dir/plan.md" && ! -e "$dir/verify.md" ]]; then
+              echo "::notice::$change: 제안서만 있어 delta 검사를 건너뜁니다."
+              continue
+            fi
+            pnpm exec openspec validate "$change" --type change --strict || failed=1
+          done
+          exit "$failed"

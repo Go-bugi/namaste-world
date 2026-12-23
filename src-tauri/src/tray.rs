@@ -10,21 +10,18 @@ pub const ID: &str = "main";
 /// 종료 항목 id. 메뉴 이벤트를 이 id로 가린다.
 const QUIT_ID: &str = "tray-quit";
 
-/// 앱 아이콘으로 메뉴 막대 아이콘을 만든다. 왼쪽 클릭은 시작 설정 창을 여닫고, 오른쪽 클릭은 종료 메뉴를 보인다(FR-TRAY-003).
+/// 메뉴 막대 아이콘을 만든다. 왼쪽 클릭은 시작 설정 창을 여닫고, 오른쪽 클릭은 종료 메뉴를 보인다(FR-TRAY-003).
 pub fn create(app: &tauri::AppHandle) -> tauri::Result<TrayIcon> {
     let mut builder = TrayIconBuilder::with_id(ID)
         .tooltip("Namaste World")
         .show_menu_on_left_click(false)
         .on_tray_icon_event(on_event);
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
     // 메뉴를 만들지 못해도 아이콘은 둔다. 아이콘이 없으면 시작 설정을 다시 열 수 없다
     match quit_menu(app) {
         Ok(menu) => builder = builder.menu(&menu).on_menu_event(on_menu_event),
         Err(error) => eprintln!("메뉴 막대 아이콘의 메뉴를 만들지 못했습니다: {error}"),
     }
-    builder.build(app)
+    crate::platform::tray_icon(app, builder).build(app)
 }
 
 fn quit_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {

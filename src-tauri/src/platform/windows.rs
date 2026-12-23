@@ -1,19 +1,33 @@
-use super::native::probe_native;
+use super::native::{probe_native, subdirs, DesktopFiles};
 use super::process;
 use crate::agent::detect::DETECTION_LIMIT;
+use crate::agent::domain::assemble::{newest_desktop_claude, windows_codex_app_files};
 use crate::agent::domain::model::{EnvProbe, Environment, FailureReason, HostOs, Target};
 use crate::agent::domain::parse::{parse_distro_list, parse_probe_output};
 use crate::agent::host::Host;
 use crate::shell::choice::git_bash_candidates;
 use crate::shell::env::{parse_env_json, reads_shell, shell_env_outcome, ShellRun};
 use crate::shell::model::{ShellEnv, ShellEnvFailure, ShellKind};
-use crate::shell::wsl::{after_fence, login_shell_script, shell_quote};
+use crate::shell::wsl::{
+    after_fence, login_shell_script, parse_config_path, shell_quote, ConfigPath, CONFIG_PATH_SCRIPT,
+};
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio::process::Command;
+use windows::core::{HSTRING, PWSTR};
+use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
+use windows::Win32::Storage::Packaging::Appx::{
+    GetPackagePathByFullName, GetPackagesByPackageFamily,
+};
 
 /// `wsl.exe -l`에 주는 시간.
 const WSL_LIST_LIMIT: Duration = Duration::from_secs(3);
+/// Codex 데스크톱 앱의 설치 폴더 조회에 주는 시간.
+const CODEX_APP_LIMIT: Duration = Duration::from_secs(1);
+/// Microsoft Store로 설치한 Codex 데스크톱 앱의 패키지 패밀리 이름.
+const CODEX_APP_FAMILY: &str = "OpenAI.Codex_2p2nqsd0c76g0";
 const PROBE_MARKER: &str = "__NAMASTE_AGENT__";
 const ENV_MARKER: &str = "__NAMASTE_ENV__";
 /// WSL 로그인 셸 설정 파일이 찍은 출력과 명령 출력을 가르는 줄.
@@ -106,6 +120,8 @@ pub struct AgentHost {
     home: PathBuf,
     app_data: Option<PathBuf>,
     local_app_data: Option<PathBuf>,
+    /// Codex 데스크톱 앱의 설치 폴더를 조회하는 함수. 앱이 업데이트되면 폴더가 바뀌므로 감지할 때마다 부른다.
+    codex_app_dirs: fn() -> Vec<PathBuf>,
 }
 
 impl AgentHost {
@@ -117,7 +133,28 @@ impl AgentHost {
             home: dir("USERPROFILE").unwrap_or_default(),
             app_data: dir("APPDATA"),
             local_app_data: dir("LOCALAPPDATA"),
+            codex_app_dirs,
         }
+    }
+}
+
+impl AgentHost {
+    /// 데스크톱 앱에 든 실행 파일의 후보(FR-AGENT-019).
+    async fn desktop_files(&self) -> DesktopFiles {
+        let claude = newest_desktop_claude(desktop_claude_files(
+            self.app_data.as_deref(),
+            self.local_app_data.as_deref(),
+        ));
+        let lookup = tokio::task::spawn_blocking(self.codex_app_dirs);
+        let codex_dirs = tokio::time::timeout(CODEX_APP_LIMIT, lookup)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        DesktopFiles::from([
+            (AgentKind::Claude, claude.into_iter().collect()),
+            (AgentKind::Codex, windows_codex_app_files(&codex_dirs)),
+        ])
     }
 }
 
@@ -150,6 +187,7 @@ impl Host for AgentHost {
                 &self.home,
                 self.app_data.as_deref(),
                 self.local_app_data.as_deref(),
+                self.desktop_files().await,
             )
             .await),
             Environment::Wsl { distro } => probe_wsl(distro).await,
@@ -158,6 +196,86 @@ impl Host for AgentHost {
             }),
         }
     }
+}
+
+/// Claude 데스크톱 앱이 받아 둔 Claude Code 실행 파일들. 데스크톱 앱만 쓰는 PC에는 `PATH`에 `claude`가 없다.
+/// 앱 버전에 따라 `%LOCALAPPDATA%\Claude-Data\<앱>\claude-code\<버전>\<해시>`나
+/// `%APPDATA%\Claude\claude-code\<버전>`에 있다.
+fn desktop_claude_files(app_data: Option<&Path>, local_app_data: Option<&Path>) -> Vec<PathBuf> {
+    let versions: Vec<PathBuf> = local_app_data
+        .map(|dir| subdirs(&dir.join("Claude-Data")))
+        .unwrap_or_default()
+        .into_iter()
+        .chain(app_data.map(|dir| dir.join("Claude")))
+        .flat_map(|data| subdirs(&data.join("claude-code")))
+        .collect();
+    versions
+        .into_iter()
+        .flat_map(|version| {
+            let hashes = subdirs(&version);
+            std::iter::once(version).chain(hashes)
+        })
+        .map(|dir| dir.join("claude.exe"))
+        .filter(|file| file.is_file())
+        .collect()
+}
+
+/// Store로 설치한 Codex 데스크톱 앱의 설치 폴더들. 앱이 없거나 조회하지 못하면 비어 있다.
+/// 폴더 이름에 앱 버전이 들어 있고 `WindowsApps` 폴더는 목록을 볼 수 없어 Windows의 패키지 조회 API로 찾는다.
+fn codex_app_dirs() -> Vec<PathBuf> {
+    package_full_names(CODEX_APP_FAMILY)
+        .iter()
+        .filter_map(package_dir)
+        .collect()
+}
+
+/// 지금 사용자에게 설치된 패키지 중 패밀리 이름이 `family`인 것의 전체 이름.
+fn package_full_names(family: &str) -> Vec<HSTRING> {
+    let family = HSTRING::from(family);
+    let (mut count, mut length) = (0, 0);
+    // SAFETY: 버퍼를 넘기지 않으면 필요한 개수와 길이만 count와 length에 쓴다
+    let sized = unsafe { GetPackagesByPackageFamily(&family, &mut count, None, &mut length, None) };
+    if sized != ERROR_INSUFFICIENT_BUFFER {
+        return Vec::new();
+    }
+    let mut names = vec![PWSTR::null(); count as usize];
+    let mut buffer = vec![0u16; length as usize];
+    // SAFETY: names와 buffer는 바로 위에서 받은 개수와 길이만큼 잡았다
+    let read = unsafe {
+        GetPackagesByPackageFamily(
+            &family,
+            &mut count,
+            Some(names.as_mut_ptr()),
+            &mut length,
+            Some(PWSTR(buffer.as_mut_ptr())),
+        )
+    };
+    if read != ERROR_SUCCESS {
+        return Vec::new();
+    }
+    // 이름들은 buffer에 널 문자로 구분되어 들어 있다
+    buffer
+        .split(|unit| *unit == 0)
+        .filter(|name| !name.is_empty())
+        .map(HSTRING::from_wide)
+        .collect()
+}
+
+/// 패키지의 설치 폴더.
+fn package_dir(full_name: &HSTRING) -> Option<PathBuf> {
+    let mut length = 0;
+    // SAFETY: 버퍼를 넘기지 않으면 필요한 길이만 length에 쓴다
+    let sized = unsafe { GetPackagePathByFullName(full_name, &mut length, None) };
+    if sized != ERROR_INSUFFICIENT_BUFFER {
+        return None;
+    }
+    let mut buffer = vec![0u16; length as usize];
+    // SAFETY: buffer는 바로 위에서 받은 길이만큼 잡았다
+    let read = unsafe {
+        GetPackagePathByFullName(full_name, &mut length, Some(PWSTR(buffer.as_mut_ptr())))
+    };
+    let path = buffer.split(|unit| *unit == 0).next()?;
+    (read == ERROR_SUCCESS).then(|| PathBuf::from(OsString::from_wide(path)))
 }
 
 fn wsl_command() -> Command {
@@ -203,7 +321,9 @@ fn fenced_stdout(output: &std::process::Output) -> Option<String> {
 
 /// 배포판 안에서 프로브 스크립트를 한 번 실행한다. 멈춘 배포판이면 이 실행이 배포판을 켠다.
 async fn probe_wsl(distro: &str) -> EnvProbe {
-    let command = wsl_login(distro, &probe_script());
+    // zsh는 따옴표 없는 `$PATH`를 나누지 않으므로, 로그인 셸에서는 환경만 받고 스크립트는 sh로 돌린다
+    let inner = format!("exec sh -c {}", shell_quote(&probe_script()));
+    let command = wsl_login(distro, &inner);
     // 감지 전체의 시간 초과는 detect가 Timeout으로 처리하므로, 여기서 None은 대개 wsl.exe를 띄우지 못한 경우다
     let output = process::run(command, DETECTION_LIMIT)
         .await
@@ -221,6 +341,7 @@ async fn probe_wsl(distro: &str) -> EnvProbe {
 ///
 /// - 로그인 셸이 `sh`라 `.bashrc`를 읽지 않는 배포판을 위해 흔한 설치 폴더를 `PATH` 앞에 붙인다.
 /// - `/mnt/<드라이브>` 아래는 Windows 쪽 실행 파일이라 건너뛴다.
+/// - 찾은 순서대로 한 줄씩 찍고, 버전을 읽은 파일이 나오면 그 에이전트는 멈춘다. 링크를 따라가 같은 파일이면 한 번만 확인한다.
 /// - Windows 명령줄 인자로 넘기므로 줄바꿈 없이 `;`로 잇는다.
 fn probe_script() -> String {
     let commands = crate::agent::domain::model::AgentKind::ALL
@@ -228,9 +349,15 @@ fn probe_script() -> String {
         .join(" ");
     [
         "for d in \"$HOME/.local/bin\" \"$HOME/.npm-global/bin\" \"$HOME/.bun/bin\" \"$HOME/.volta/bin\" \"$HOME\"/.nvm/versions/node/*/bin; do [ -d \"$d\" ] && PATH=\"$d:$PATH\"; done",
-        &format!("for c in {commands}; do p=''; IFS=:; for d in $PATH; do case \"$d\" in /mnt/[a-z]|/mnt/[a-z]/*) continue;; esac; if [ -f \"$d/$c\" ] && [ -x \"$d/$c\" ]; then p=\"$d/$c\"; break; fi; done; unset IFS"),
-        "if [ -n \"$p\" ]; then v=$(timeout 3 \"$p\" --version 2>/dev/null </dev/null | head -n 1)",
-        &format!("printf '%s\\t%s\\t%s\\t%s\\n' '{PROBE_MARKER}' \"$c\" \"$p\" \"$v\"; fi; done"),
+        &format!("for c in {commands}; do seen=:; IFS=:; for d in $PATH; do unset IFS; case \"$d\" in /mnt/[a-z]|/mnt/[a-z]/*) continue;; esac; p=\"$d/$c\""),
+        "[ -f \"$p\" ] && [ -x \"$p\" ] || continue",
+        "r=$(readlink -f \"$p\") || r=\"$p\"",
+        "case \"$seen\" in *\":$r:\"*) continue;; esac",
+        "seen=\"$seen$r:\"",
+        "v=$(timeout 3 \"$p\" --version 2>/dev/null </dev/null | head -n 1)",
+        &format!("printf '%s\\t%s\\t%s\\t%s\\n' '{PROBE_MARKER}' \"$c\" \"$p\" \"$v\""),
+        // `parse_version`처럼 공백으로 나눈 토큰이 버전으로 시작할 때만 멈춘다
+        "case \" $v\" in *\" \"[0-9]*.[0-9]*.[0-9]*|*\" v\"[0-9]*.[0-9]*.[0-9]*) break;; esac; done; unset IFS; done",
     ]
     .join("; ")
 }
@@ -245,7 +372,7 @@ use crate::shell::env::config_dir;
 use std::io;
 use std::path::Path;
 
-/// 배포판 안의 명령(`printf`, `wslpath`, `chmod`)에 주는 시간.
+/// 배포판 안의 명령(`wslpath`, `chmod`, 설정 파일 확인)에 주는 시간.
 const WSL_COMMAND_LIMIT: Duration = Duration::from_secs(5);
 /// 배포판 로그인 셸로 설정 폴더를 읽는 데 주는 시간. 대화형 셸 설정 파일(nvm 등)과 배포판이 뜨는 시간을 더해 둔다.
 const WSL_LOGIN_LIMIT: Duration = Duration::from_secs(10);
@@ -285,30 +412,60 @@ impl WslFs {
             path.replace('/', "\\")
         ))
     }
+
+    /// 링크를 따라간 실제 파일을 배포판 안에서 찾는다. 확인하지 못하면 파일이 없다고 보지 않고 에러를 낸다.
+    async fn locate(&self, path: &str) -> io::Result<ConfigPath> {
+        let mut command = wsl_command();
+        command.args([
+            "-d",
+            &self.distro,
+            "-e",
+            "sh",
+            "-c",
+            CONFIG_PATH_SCRIPT,
+            "sh",
+            path,
+        ]);
+        process::run(command, WSL_COMMAND_LIMIT)
+            .await
+            .as_ref()
+            .and_then(process::stdout_text)
+            .and_then(|stdout| parse_config_path(&stdout))
+            .ok_or_else(|| io::Error::other("배포판에서 파일을 확인하지 못했습니다"))
+    }
 }
 
+/// Windows 쪽에서는 배포판 안의 심볼릭 링크를 따라가지 못해, 링크를 그대로 열면 파일이 없다고 나온다.
+/// 그래서 읽을 때와 쓸 때 모두 `locate`로 찾은 실제 파일을 연다.
 impl ConfigFs for WslFs {
     async fn read(&self, path: &str) -> io::Result<Option<String>> {
-        let host = self.host_path(path);
-        blocking(move || read_file(&host)).await
+        match self.locate(path).await? {
+            ConfigPath::New { .. } => Ok(None),
+            ConfigPath::Existing { path, .. } => {
+                let host = self.host_path(&path);
+                // 배포판에는 있는데 Windows에서 열리지 않는 파일을 없는 파일로 보면 사용자 설정을 덮어쓴다
+                blocking(move || read_file(&host))
+                    .await?
+                    .map(Some)
+                    .ok_or_else(|| {
+                        io::Error::other(format!("Windows에서 {path}을 열지 못했습니다"))
+                    })
+            }
+        }
     }
 
-    /// Windows 쪽에서는 배포판 안의 심볼릭 링크를 따라가지 못하고 POSIX 권한도 줄 수 없다.
-    /// 그래서 링크와 기존 권한은 배포판 안에서 `readlink -f`, `stat`으로 읽고, 쓴 뒤 `chmod`로 권한을 맞춘다.
+    /// Windows 쪽에서는 POSIX 권한을 줄 수 없어 쓴 뒤 배포판 안에서 `chmod`로 맞춘다.
     /// 기존 파일은 원래 권한을, 새 파일은 `mode`를 준다.
     async fn write(&self, path: &str, contents: &str, mode: u32) -> io::Result<()> {
-        let resolved = wsl_output(&self.distro, &["readlink", "-f", path])
-            .await
-            .unwrap_or_else(|_| path.to_owned());
-        let existing_mode = wsl_output(&self.distro, &["stat", "-c", "%a", &resolved])
-            .await
-            .ok();
+        let (resolved, posix_mode) = match self.locate(path).await? {
+            ConfigPath::Existing { path, mode } => (path, mode),
+            ConfigPath::New { path } => (path, format!("{mode:o}")),
+        };
         let host = self.host_path(&resolved);
         let contents = contents.to_owned();
         blocking(move || write_file(&host, &contents, mode)).await?;
-        let mode = existing_mode.unwrap_or_else(|| format!("{mode:o}"));
         let mut command = wsl_command();
-        command.args(["-d", &self.distro, "-e", "chmod", &mode, &resolved]);
+        command.args(["-d", &self.distro, "-e", "chmod", &posix_mode, &resolved]);
         match process::run(command, WSL_COMMAND_LIMIT).await {
             Some(output) if output.status.success() => Ok(()),
             _ => Err(io::Error::other(format!(
@@ -629,5 +786,256 @@ impl RecapHost for AgentCli {
                 Some(process::cli_output(&output?))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::domain::model::InstallSource;
+    use crate::hook::domain::endpoint::endpoint_file;
+    use crate::hook::domain::model::ShellFamily;
+    use crate::hook::install::install;
+    use crate::hook::server;
+    use serde_json::Value;
+    use std::process::{Output, Stdio};
+    use std::sync::Mutex;
+    use std::time::Instant;
+    use tokio::io::AsyncWriteExt;
+
+    const TOKEN: &str = "0123456789abcdef";
+
+    /// 설정에 등록된 Claude Code `Stop` 훅을 Claude Code처럼 셸 없이 `command`와 `args`로 실행한다.
+    async fn run_stop_hook(settings: &Path) -> Output {
+        let settings: Value =
+            serde_json::from_str(&std::fs::read_to_string(settings).unwrap()).unwrap();
+        let handler = &settings["hooks"]["Stop"][0]["hooks"][0];
+        let mut child = Command::new(handler["command"].as_str().unwrap())
+            .args(
+                handler["args"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap()),
+            )
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin
+            .write_all(br#"{"hook_event_name":"Stop","session_id":"s-win"}"#)
+            .await
+            .unwrap();
+        drop(stdin);
+        child.wait_with_output().await.unwrap()
+    }
+
+    fn assert_silent_success(output: &Output, name: &str) {
+        assert!(output.status.success(), "{name}: {output:?}");
+        assert!(output.stdout.is_empty(), "{name}: {output:?}");
+        assert!(output.stderr.is_empty(), "{name}: {output:?}");
+    }
+
+    #[tokio::test]
+    async fn fr_hook_011_installed_claude_hook_reaches_server_from_any_user_folder() {
+        let (listener, port) = server::bind().await.unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(server::serve(listener, TOKEN.to_owned(), move |event| {
+            let _ = tx.send(event);
+        }));
+        let root = std::env::temp_dir().join(format!("namaste-hook-test-{}", std::process::id()));
+
+        for name in ["plain", "홍 길동", "kim(dev)", "a&b", "a b&(c)", "a^b"] {
+            let home = root.join(name);
+            let app = home.join(".namaste-world");
+            std::fs::create_dir_all(&app).unwrap();
+            std::fs::write(app.join("endpoint"), endpoint_file(port, TOKEN)).unwrap();
+            let home = home.to_string_lossy().into_owned();
+            let target = InstallTarget {
+                agent: AgentKind::Claude,
+                environment: Environment::Windows,
+                version: "2.1.355".to_owned(),
+                claude_dir: format!(r"{home}\.claude"),
+                codex_dir: format!(r"{home}\.codex"),
+                endpoint_path: format!(r"{home}\.namaste-world\endpoint"),
+                home,
+            };
+            install(&NativeFs, &target, ShellFamily::Windows).await;
+            let settings = Path::new(&target.claude_dir).join("settings.json");
+
+            assert_silent_success(&run_stop_hook(&settings).await, name);
+            let event = rx
+                .try_recv()
+                .unwrap_or_else(|_| panic!("{name}: 이벤트가 오지 않음"));
+            assert_eq!(event.session_id.as_deref(), Some("s-win"), "{name}");
+
+            // 스크립트가 지워져도 조용히 성공으로 끝난다(FR-HOOK-005)
+            std::fs::remove_file(app.join("hooks").join("namaste-hook.cmd")).unwrap();
+            assert_silent_success(&run_stop_hook(&settings).await, name);
+            assert!(rx.try_recv().is_err(), "{name}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// 위치를 찾는지만 보므로 `claude.exe`는 빈 파일로 둔다.
+    #[tokio::test]
+    async fn fr_agent_001_finds_claude_downloaded_by_desktop_app() {
+        let root =
+            std::env::temp_dir().join(format!("namaste-desktop-test-{}", std::process::id()));
+        let local = root.join("Local");
+        let roaming = root.join("Roaming");
+        let old = roaming.join("Claude").join("claude-code").join("2.1.99");
+        let new = local
+            .join("Claude-Data")
+            .join("claude_abc")
+            .join("claude-code")
+            .join("2.1.355")
+            .join("3a052a0fad0a");
+        let in_path = root.join("bin");
+        for dir in [&old, &new, &in_path] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        for dir in [&old, &new] {
+            std::fs::write(dir.join("claude.exe"), "").unwrap();
+        }
+        let path_env = in_path.to_string_lossy().into_owned();
+        let host = AgentHost {
+            env: ShellEnv::new([("Path".to_owned(), path_env)].into()),
+            home: root.join("home"),
+            app_data: Some(roaming),
+            local_app_data: Some(local),
+            codex_app_dirs: Vec::new,
+        };
+        let expect_claude = |found: &EnvProbe, path: PathBuf| {
+            let found = found.as_ref().unwrap();
+            assert_eq!(
+                found
+                    .get(&AgentKind::Claude)
+                    .map(|claude| claude.path.as_str()),
+                Some(path.to_string_lossy().as_ref())
+            );
+            assert!(!found.contains_key(&AgentKind::Codex));
+        };
+
+        let found = host.probe(&Environment::Windows).await;
+        expect_claude(&found, new.join("claude.exe"));
+
+        // 터미널에서 쓰려고 설치한 것이 있으면 그것을 쓴다
+        std::fs::write(
+            in_path.join("claude.cmd"),
+            "@echo 2.1.300 (Claude Code)\r\n",
+        )
+        .unwrap();
+        let found = host.probe(&Environment::Windows).await;
+        expect_claude(&found, in_path.join("claude.cmd"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `root` 아래에 데스크톱 앱이 받아 둔 Claude Code만 있는 PC. Codex 앱 폴더는 `codex_app_dirs`가 준다.
+    /// Claude Code의 경로도 함께 준다.
+    fn desktop_only_host(root: &Path, codex_app_dirs: fn() -> Vec<PathBuf>) -> (AgentHost, String) {
+        let roaming = root.join("Roaming");
+        let claude = roaming
+            .join("Claude")
+            .join("claude-code")
+            .join("2.1.355")
+            .join("claude.exe");
+        std::fs::create_dir_all(claude.parent().unwrap()).unwrap();
+        std::fs::write(&claude, "").unwrap();
+        let host = AgentHost {
+            env: ShellEnv::new([("Path".to_owned(), String::new())].into()),
+            home: root.join("home"),
+            app_data: Some(roaming),
+            local_app_data: Some(root.join("Local")),
+            codex_app_dirs,
+        };
+        (host, claude.to_string_lossy().into_owned())
+    }
+
+    /// 설치 폴더 안에 빈 `codex.exe`를 만들고 그 경로를 준다. 위치를 찾는지만 보므로 실행되지 않아도 된다.
+    fn codex_in_package(package: &Path) -> String {
+        let codex = package.join("app").join("resources").join("codex.exe");
+        std::fs::create_dir_all(codex.parent().unwrap()).unwrap();
+        std::fs::write(&codex, "").unwrap();
+        codex.to_string_lossy().into_owned()
+    }
+
+    /// Windows 환경에서 찾은 `agent`의 경로와 출처.
+    async fn probed(host: &AgentHost, agent: AgentKind) -> Option<(String, InstallSource)> {
+        host.probe(&Environment::Windows)
+            .await
+            .unwrap()
+            .remove(&agent)
+            .map(|found| (found.path, found.source))
+    }
+
+    #[tokio::test]
+    async fn fr_agent_019_codex_app_folder_is_looked_up_on_every_detection() {
+        static PACKAGES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+        let root = std::env::temp_dir().join(format!("namaste-codex-test-{}", std::process::id()));
+        let (host, claude) = desktop_only_host(&root, || PACKAGES.lock().unwrap().clone());
+
+        let old = root.join("OpenAI.Codex_1");
+        let old_codex = codex_in_package(&old);
+        *PACKAGES.lock().unwrap() = vec![old.clone()];
+        assert_eq!(
+            probed(&host, AgentKind::Codex).await,
+            Some((old_codex, InstallSource::DesktopApp))
+        );
+
+        // 앱이 업데이트되면 설치 폴더가 바뀐다
+        std::fs::remove_dir_all(&old).unwrap();
+        let new = root.join("OpenAI.Codex_2");
+        let new_codex = codex_in_package(&new);
+        *PACKAGES.lock().unwrap() = vec![new];
+        assert_eq!(
+            probed(&host, AgentKind::Codex).await,
+            Some((new_codex, InstallSource::DesktopApp))
+        );
+
+        // 조회하지 못하면 빈 목록이다. Codex만 설치되지 않음이고 Claude Code는 그대로 나온다
+        PACKAGES.lock().unwrap().clear();
+        assert_eq!(probed(&host, AgentKind::Codex).await, None);
+        assert_eq!(
+            probed(&host, AgentKind::Claude).await,
+            Some((claude, InstallSource::DesktopApp))
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn fr_agent_019_slow_codex_app_lookup_does_not_hold_up_claude() {
+        const SLOW: Duration = Duration::from_secs(5);
+        static DELAY: Mutex<Duration> = Mutex::new(Duration::ZERO);
+        fn package() -> PathBuf {
+            root().join("OpenAI.Codex_1")
+        }
+        fn root() -> PathBuf {
+            std::env::temp_dir().join(format!("namaste-codex-slow-test-{}", std::process::id()))
+        }
+        let (host, claude) = desktop_only_host(&root(), || {
+            let delay = *DELAY.lock().unwrap();
+            std::thread::sleep(delay);
+            vec![package()]
+        });
+        let codex = codex_in_package(&package());
+        assert_eq!(
+            probed(&host, AgentKind::Codex).await,
+            Some((codex, InstallSource::DesktopApp))
+        );
+
+        *DELAY.lock().unwrap() = SLOW;
+        let started = Instant::now();
+        let mut found = host.probe(&Environment::Windows).await.unwrap();
+
+        assert!(started.elapsed() < SLOW);
+        assert!(!found.contains_key(&AgentKind::Codex));
+        assert_eq!(
+            found.remove(&AgentKind::Claude).map(|claude| claude.path),
+            Some(claude)
+        );
+        std::fs::remove_dir_all(root()).unwrap();
     }
 }

@@ -368,7 +368,7 @@ mod tests {
 #[cfg(test)]
 mod installed_login_tests {
     use super::*;
-    use crate::agent::domain::model::{AgentEntry, AgentStatus, FailureReason};
+    use crate::agent::domain::model::{AgentEntry, AgentStatus, FailureReason, InstallSource};
     use crate::login::domain::model::LoginMethod;
     use crate::login::host::CliOutput;
     use tokio::time::Instant;
@@ -449,6 +449,7 @@ mod installed_login_tests {
         AgentStatus::Installed {
             path: path.to_string(),
             version: "1.0.0".to_string(),
+            source: InstallSource::Terminal,
         }
     }
 

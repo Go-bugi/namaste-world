@@ -1,8 +1,10 @@
 import type { AgentKind } from '@renderer/types/bindings/AgentKind';
 import type { Environment } from '@renderer/types/bindings/Environment';
+import type { InstallSource } from '@renderer/types/bindings/InstallSource';
 import type { LoginFailure } from '@renderer/types/bindings/LoginFailure';
 import type { LoginMethod } from '@renderer/types/bindings/LoginMethod';
 import type { LoginStatus } from '@renderer/types/bindings/LoginStatus';
+import { installCommand } from './installGuide';
 
 /** 로그인 확인 단계의 상태. key는 확인한 선택지의 `agentEnvironmentKey`다. */
 export type LoginState =
@@ -64,19 +66,35 @@ const FAILURE_LABEL: Record<LoginFailure['kind'], string> = {
     'CLI 응답을 알아볼 수 없습니다. CLI를 최신 버전으로 업데이트한 뒤 다시 확인해 주세요',
 };
 
+const RETRY_NOTE = '그래도 로그인 안 됨으로 나오면 감지 단계로 돌아가 다시 감지를 눌러 주세요.';
+
 /** 로그인 안내. 터미널에서 실행할 명령과 실행할 곳. */
-export type LoginGuide = { readonly command: string; readonly where: string };
+export type LoginGuide = {
+  readonly command: string;
+  readonly where: string;
+  /** 데스크톱 앱에 든 에이전트일 때만 있다. 로그인 명령보다 먼저 보여 준다 */
+  readonly install?: { readonly command: string; readonly retryNote: string };
+};
 
 /**
  * 로그인 안 됨일 때만 안내를 준다. command는 Claude Code `claude auth login`, Codex `codex login`이다.
- * WSL이면 where에 배포판 이름이 든 터미널 문구를 준다. FR-START-009
+ * WSL이면 where에 배포판 이름이 든 터미널 문구를 준다.
+ * 데스크톱 앱에 든 것이면 터미널에 그 명령이 없으므로 앱이 도는 OS의 설치 명령을 함께 준다. FR-START-009
  */
 export function loginGuide(
   agent: AgentKind,
   environment: Environment,
   status: LoginStatus,
+  source: InstallSource,
 ): LoginGuide | undefined {
   if (status.kind !== 'loggedOut') return undefined;
+  if (source === 'desktopApp' && environment.kind !== 'wsl') {
+    return {
+      command: LOGIN_COMMAND[agent],
+      where: '새 터미널',
+      install: { command: installCommand(agent, environment.kind), retryNote: RETRY_NOTE },
+    };
+  }
   return {
     command: LOGIN_COMMAND[agent],
     where: environment.kind === 'wsl' ? `WSL ${environment.distro} 터미널` : '터미널',

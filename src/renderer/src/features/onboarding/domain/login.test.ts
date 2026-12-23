@@ -2,6 +2,7 @@ import { fc, test } from '@fast-check/vitest';
 import { agentEnvironmentKey } from '@renderer/shared/lib/agentLabels';
 import type { AgentKind } from '@renderer/types/bindings/AgentKind';
 import type { Environment } from '@renderer/types/bindings/Environment';
+import type { InstallSource } from '@renderer/types/bindings/InstallSource';
 import type { LoginFailure } from '@renderer/types/bindings/LoginFailure';
 import type { LoginMethod } from '@renderer/types/bindings/LoginMethod';
 import type { LoginStatus } from '@renderer/types/bindings/LoginStatus';
@@ -191,11 +192,11 @@ describe('canRecheck', () => {
 
 describe('loginGuide', () => {
   it('FR-START-009 시나리오 1: macOS의 Claude Code가 로그인 안 됨이면 claude auth login을 안내한다', () => {
-    expect(loginGuide('claude', macos, loggedOut)?.command).toBe('claude auth login');
+    expect(loginGuide('claude', macos, loggedOut, 'terminal')?.command).toBe('claude auth login');
   });
 
   it('FR-START-009 시나리오 3: WSL Ubuntu의 Codex가 로그인 안 됨이면 그 배포판 터미널에서 codex login을 안내한다', () => {
-    const guide = loginGuide('codex', ubuntu, loggedOut);
+    const guide = loginGuide('codex', ubuntu, loggedOut, 'terminal');
 
     expect(guide?.command).toBe('codex login');
     expect(guide?.where).toContain('WSL');
@@ -203,21 +204,21 @@ describe('loginGuide', () => {
   });
 
   it('FR-START-009: Windows의 Codex가 로그인 안 됨이면 codex login을 안내한다', () => {
-    expect(loginGuide('codex', windows, loggedOut)?.command).toBe('codex login');
+    expect(loginGuide('codex', windows, loggedOut, 'terminal')?.command).toBe('codex login');
   });
 
   it('FR-START-009 시나리오 4: 로그인됨이면 안내가 없다', () => {
-    expect(loginGuide('claude', macos, subscription)).toBeUndefined();
+    expect(loginGuide('claude', macos, subscription, 'terminal')).toBeUndefined();
   });
 
   it('FR-START-009: 확인 실패는 로그인 안 됨이 아니므로 안내가 없다', () => {
-    expect(loginGuide('codex', ubuntu, timeout)).toBeUndefined();
+    expect(loginGuide('codex', ubuntu, timeout, 'terminal')).toBeUndefined();
   });
 
   test.prop([agentArb, environmentArb, statusArb])(
     'FR-START-009: 로그인 안 됨일 때만 안내가 있다',
     (agent, environment, status) => {
-      expect(loginGuide(agent, environment, status) !== undefined).toBe(
+      expect(loginGuide(agent, environment, status, 'terminal') !== undefined).toBe(
         status.kind === 'loggedOut',
       );
     },
@@ -226,7 +227,7 @@ describe('loginGuide', () => {
   test.prop([agentArb, environmentArb])(
     'FR-START-009: 명령은 실행 환경과 상관없이 에이전트마다 정해져 있다',
     (agent, environment) => {
-      expect(loginGuide(agent, environment, loggedOut)?.command).toBe(
+      expect(loginGuide(agent, environment, loggedOut, 'terminal')?.command).toBe(
         agent === 'claude' ? 'claude auth login' : 'codex login',
       );
     },
@@ -235,7 +236,67 @@ describe('loginGuide', () => {
   test.prop([agentArb, fc.stringMatching(/^[A-Za-z][A-Za-z0-9-]{0,15}$/)])(
     'FR-START-009: WSL 항목의 안내에는 배포판 이름이 들어간다',
     (agent, distro) => {
-      expect(loginGuide(agent, { kind: 'wsl', distro }, loggedOut)?.where).toContain(distro);
+      expect(loginGuide(agent, { kind: 'wsl', distro }, loggedOut, 'terminal')?.where).toContain(
+        distro,
+      );
+    },
+  );
+
+  it('FR-START-009 시나리오 5: 데스크톱 앱이 받아 둔 Claude Code가 로그인 안 됨이면 설치 명령, 새 터미널의 로그인 명령, 다시 감지 문구를 안내한다', () => {
+    expect(loginGuide('claude', windows, loggedOut, 'desktopApp')).toEqual({
+      command: 'claude auth login',
+      where: '새 터미널',
+      install: {
+        command: 'powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"',
+        retryNote: '그래도 로그인 안 됨으로 나오면 감지 단계로 돌아가 다시 감지를 눌러 주세요.',
+      },
+    });
+  });
+
+  test.prop([fc.constantFrom<InstallSource>('terminal', 'desktopApp'), statusArb])(
+    'FR-START-009 시나리오 5, 6: 설치 명령은 데스크톱 앱이 받아 둔 것이 로그인 안 됨일 때만 있다',
+    (source, status) => {
+      expect(loginGuide('claude', windows, status, source)?.install !== undefined).toBe(
+        source === 'desktopApp' && status.kind === 'loggedOut',
+      );
+    },
+  );
+
+  it('FR-START-009 시나리오 9: 데스크톱 앱이 받아 둔 macOS의 Claude Code가 로그인 안 됨이면 macOS용 설치 명령, 새 터미널의 로그인 명령, 다시 감지 문구를 안내한다', () => {
+    expect(loginGuide('claude', macos, loggedOut, 'desktopApp')).toEqual({
+      command: 'claude auth login',
+      where: '새 터미널',
+      install: {
+        command: 'curl -fsSL https://claude.ai/install.sh | bash',
+        retryNote: '그래도 로그인 안 됨으로 나오면 감지 단계로 돌아가 다시 감지를 눌러 주세요.',
+      },
+    });
+  });
+
+  it('FR-START-009 시나리오 8: 데스크톱 앱에 든 Codex가 로그인 안 됨이면 앱이 도는 OS용 Codex 설치 명령과 새 터미널의 codex login을 안내한다', () => {
+    const guides = [windows, macos].map((environment) =>
+      loginGuide('codex', environment, loggedOut, 'desktopApp'),
+    );
+
+    expect(guides.map((guide) => guide?.install?.command)).toEqual([
+      'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
+      'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+    ]);
+    guides.forEach((guide) => {
+      expect(guide?.command).toBe('codex login');
+      expect(guide?.where).toBe('새 터미널');
+      expect(guide?.install?.retryNote).toContain('다시 감지');
+    });
+  });
+
+  test.prop([agentArb, fc.stringMatching(/^[A-Za-z][A-Za-z0-9-]{0,15}$/), statusArb])(
+    'FR-START-009: WSL이면 source와 상관없이 설치 명령 없이 그 배포판 터미널의 로그인 명령을 안내한다',
+    (agent, distro, status) => {
+      const environment: Environment = { kind: 'wsl', distro };
+      const guide = loginGuide(agent, environment, status, 'desktopApp');
+
+      expect(guide).toEqual(loginGuide(agent, environment, status, 'terminal'));
+      expect(guide?.install).toBeUndefined();
     },
   );
 });

@@ -1,6 +1,6 @@
 {
   "name": "namaste-world",
-  "version": "0.1.0-alpha.6",
+  "version": "0.1.0-alpha.7",
   "private": true,
   "description": "Namaste World desktop app (Tauri + React + TypeScript)",
   "author": {
@@ -36,7 +36,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked",
-    "sdd:check": "node --test 'scripts/*.test.mjs'",
+    "sdd:check": "node --test \"scripts/*.test.mjs\"",
     "floorplan": "node floorplan/serve.mjs",
     "floorplan:stop": "node floorplan/serve.mjs --stop",
     "build": "pnpm run typecheck && vite build",

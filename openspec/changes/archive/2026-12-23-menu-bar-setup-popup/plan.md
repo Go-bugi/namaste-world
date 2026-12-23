@@ -135,7 +135,7 @@ pub fn apply_unless_onboarding(setup_pending: bool, xp_units: u64, event: &HookE
 ### 1. 계산(core)
 
 - [x] 1.1 `test-writer`가 `quits_when_closed`와 `reachedSteps`의 테스트를 먼저 씁니다. 확인: 새 테스트가 실패 (FR-WINDOW-007, FR-START-002)
-- [x] 1.2 `test-writer`가 이미 있는 배치 계산과 경험치 규칙의 스펙 테스트를 더합니다. 아이콘 아래 가운데, 화면 오른쪽 끝, 아래쪽 작업 표시줄, 배율이 다른 보조 모니터, 아이콘 위치를 모를 때의 여백, 작업 영역을 벗어나지 않음, 시작 설정을 마친 뒤의 경험치. 확인: `pnpm test:rust` 통과. 실패하면 구현을 고침 (FR-START-001, FR-START-014, FR-LEVEL-007)
+- [x] 1.2 `test-writer`가 이미 있는 배치 계산과 경험치 규칙의 스펙 테스트를 더합니다. 아이콘 아래 가운데, 화면 오른쪽 끝, 아래쪽 작업 표시줄, 배율이 다른 보조 모니터, 아이콘 위치를 모를 때의 여백, 작업 영역을 벗어나지 않음, 시작 설정을 마친 뒤의 경험치. 확인: `pnpm test:rust` 통과. 실패하면 구현을 고침 (FR-START-001, FR-START-016, FR-LEVEL-007)
 - [x] 1.3 두 함수를 구현하고 `apply_unless_onboarding`의 인자 이름과 설명을 맞춥니다. 확인: 1.1 테스트 통과, `pnpm lint:rust`와 `pnpm typecheck` 통과 (FR-WINDOW-007, FR-START-002, FR-LEVEL-007)
 
 ### 2. 단계 표시줄
@@ -157,6 +157,6 @@ pub fn apply_unless_onboarding(setup_pending: bool, xp_units: u64, event: &HookE
 
 ### 5. 확인
 
-- [x] 5.1 macOS에서 사람이 직접 확인합니다. 아이콘이 보임, 왼쪽 클릭으로 열고 숨김, 숨겼다 열면 진행하던 단계가 그대로임, 터미널을 눌러도 숨지 않음, 작은 창으로 넘어간 뒤 다시 열면 고른 값이 골라져 있음, 다시 마치면 작은 창이 하나만 남고 숨어 있었으면 다시 보임, 설정을 마치기 전에 숨긴 창을 독 아이콘으로 열면 아이콘 아래에 보임, 앱을 완전히 껐다 켜면 작은 창만 열림, 그 뒤 아이콘을 누르면 상태 탭이 먼저 보이고 설정 탭의 선택 단계에 저장한 값이 골라져 있음, 시작 설정 창이 떠 있거나 숨어 있어도 독 아이콘을 누르면 작은 창이 앞으로 나옴, 오른쪽 클릭 메뉴로 종료됨. 확인: 모두 스펙과 같음 (FR-TRAY-001, FR-TRAY-002, FR-TRAY-003, FR-START-001, FR-START-006, FR-START-014, FR-START-015, FR-WINDOW-001, FR-WINDOW-006)
-- [x] 5.2 (미확인. Windows에서 확인하지 않고 넘어가기로 사람이 2026-12-23에 정함) Windows 컴퓨터에서 확인합니다. 알림 영역 아이콘 위에 창이 열림, 작은 창으로 넘어간 뒤에도 아이콘으로 다시 열림, 최소화한 창도 아이콘으로 다시 보임, 오른쪽 클릭 메뉴로 종료됨, 시작 설정 창을 열어 두거나 숨긴 채 작은 창에서 Alt+F4를 누르면 앱이 끝남, 저장한 설정으로 켜면 다음을 누르지 않아도 감지와 훅 설치가 되고 작은 창이 열림, 셸 선택 단계에서 같은 셸로 다음을 누르면 다시 감지하지 않음. 확인: 모두 스펙과 같음 (FR-AGENT-007, FR-START-001, FR-START-013, FR-TRAY-001, FR-TRAY-002, FR-TRAY-003, FR-START-014, FR-WINDOW-007)
-- [x] 5.3 PR CI와 같은 명령을 모두 돌립니다. 확인: `pnpm format:check:rust`, `pnpm lint:rust`, `pnpm test:rust`, `pnpm format:check`, `pnpm lint`, `pnpm test`, `pnpm build` 통과 (FR-START-001, FR-START-002, FR-START-014, FR-AGENT-007, FR-LEVEL-007, FR-WINDOW-007)
+- [x] 5.1 macOS에서 사람이 직접 확인합니다. 아이콘이 보임, 왼쪽 클릭으로 열고 숨김, 숨겼다 열면 진행하던 단계가 그대로임, 터미널을 눌러도 숨지 않음, 작은 창으로 넘어간 뒤 다시 열면 고른 값이 골라져 있음, 다시 마치면 작은 창이 하나만 남고 숨어 있었으면 다시 보임, 설정을 마치기 전에 숨긴 창을 독 아이콘으로 열면 아이콘 아래에 보임, 앱을 완전히 껐다 켜면 작은 창만 열림, 그 뒤 아이콘을 누르면 상태 탭이 먼저 보이고 설정 탭의 선택 단계에 저장한 값이 골라져 있음, 시작 설정 창이 떠 있거나 숨어 있어도 독 아이콘을 누르면 작은 창이 앞으로 나옴, 오른쪽 클릭 메뉴로 종료됨. 확인: 모두 스펙과 같음 (FR-TRAY-001, FR-TRAY-002, FR-TRAY-003, FR-START-001, FR-START-006, FR-START-016, FR-START-015, FR-WINDOW-001, FR-WINDOW-006)
+- [x] 5.2 (미확인. Windows에서 확인하지 않고 넘어가기로 사람이 2026-12-23에 정함) Windows 컴퓨터에서 확인합니다. 알림 영역 아이콘 위에 창이 열림, 작은 창으로 넘어간 뒤에도 아이콘으로 다시 열림, 최소화한 창도 아이콘으로 다시 보임, 오른쪽 클릭 메뉴로 종료됨, 시작 설정 창을 열어 두거나 숨긴 채 작은 창에서 Alt+F4를 누르면 앱이 끝남, 저장한 설정으로 켜면 다음을 누르지 않아도 감지와 훅 설치가 되고 작은 창이 열림, 셸 선택 단계에서 같은 셸로 다음을 누르면 다시 감지하지 않음. 확인: 모두 스펙과 같음 (FR-AGENT-007, FR-START-001, FR-START-013, FR-TRAY-001, FR-TRAY-002, FR-TRAY-003, FR-START-016, FR-WINDOW-007)
+- [x] 5.3 PR CI와 같은 명령을 모두 돌립니다. 확인: `pnpm format:check:rust`, `pnpm lint:rust`, `pnpm test:rust`, `pnpm format:check`, `pnpm lint`, `pnpm test`, `pnpm build` 통과 (FR-START-001, FR-START-002, FR-START-016, FR-AGENT-007, FR-LEVEL-007, FR-WINDOW-007)

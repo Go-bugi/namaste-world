@@ -1,4 +1,5 @@
-use super::model::{AgentKind, Found};
+use super::assemble::pick_found;
+use super::model::{AgentKind, Found, InstallSource};
 use std::collections::BTreeMap;
 
 /// Docker Desktop 같은 도구가 쓰는 배포판. 사용자가 에이전트를 설치하는 곳이 아니라 확인하지 않는다.
@@ -66,15 +67,21 @@ pub fn parse_marked_path(stdout: &str, marker: &str) -> Option<String> {
 /// WSL 프로브 스크립트 출력을 에이전트별 결과로 바꾼다.
 /// 줄 형식은 `<marker>\t<agent>\t<path>\t<version 출력 첫 줄>`이다. 마커 없는 줄, 모르는 에이전트,
 /// POSIX 절대 경로가 아닌 줄은 버린다. 버전 칸이 비어 있으면 `version_output`은 `None`이다.
-/// 같은 에이전트가 여러 줄이면 첫 줄(PATH에서 먼저 찾은 것)을 쓴다.
+/// 같은 에이전트가 여러 줄이면 줄 순서(PATH에서 찾은 순서)대로 `pick_found`가 고른다.
 pub fn parse_probe_output(stdout: &str, marker: &str) -> BTreeMap<AgentKind, Found> {
     stdout
         .lines()
         .filter_map(|line| probe_line(line.trim_end_matches('\r'), marker))
-        .fold(BTreeMap::new(), |mut found, (agent, entry)| {
-            found.entry(agent).or_insert(entry);
-            found
-        })
+        .fold(
+            BTreeMap::<AgentKind, Vec<Found>>::new(),
+            |mut found, (agent, entry)| {
+                found.entry(agent).or_default().push(entry);
+                found
+            },
+        )
+        .into_iter()
+        .filter_map(|(agent, candidates)| Some((agent, pick_found(candidates)?)))
+        .collect()
 }
 
 fn probe_line(line: &str, marker: &str) -> Option<(AgentKind, Found)> {
@@ -97,6 +104,7 @@ fn probe_line(line: &str, marker: &str) -> Option<(AgentKind, Found)> {
         Found {
             path: path.to_owned(),
             version_output,
+            source: InstallSource::Terminal,
         },
     ))
 }
@@ -229,6 +237,7 @@ mod tests {
                 Found {
                     path: "/home/user/.local/bin/claude".to_string(),
                     version_output: Some("2.1.322 (Claude Code)".to_string()),
+                    source: InstallSource::Terminal,
                 },
             )])
         );
@@ -246,6 +255,7 @@ mod tests {
             Some(&Found {
                 path: "/usr/local/bin/codex".to_string(),
                 version_output: Some("codex-cli 0.146.0".to_string()),
+                source: InstallSource::Terminal,
             })
         );
         assert_eq!(found.len(), 2);
@@ -267,6 +277,7 @@ mod tests {
             Some(&Found {
                 path: "/usr/local/bin/codex".to_string(),
                 version_output: None,
+                source: InstallSource::Terminal,
             })
         );
     }
@@ -342,7 +353,28 @@ mod tests {
             Some(&Found {
                 path: "/home/user/.local/bin/codex".to_string(),
                 version_output: Some("codex-cli 0.146.0".to_string()),
+                source: InstallSource::Terminal,
             })
+        );
+    }
+
+    #[test]
+    fn fr_agent_001_wsl_probe_skips_unreadable_line_in_front() {
+        let stdout = format!(
+            "{MARKER}\tclaude\t/usr/bin/claude\t\n\
+             {MARKER}\tclaude\t/usr/local/bin/claude\terror: something broke\n\
+             {MARKER}\tclaude\t/home/user/.local/bin/claude\t2.1.355 (Claude Code)\n"
+        );
+        assert_eq!(
+            parse_probe_output(&stdout, MARKER),
+            BTreeMap::from([(
+                AgentKind::Claude,
+                Found {
+                    path: "/home/user/.local/bin/claude".to_string(),
+                    version_output: Some("2.1.355 (Claude Code)".to_string()),
+                    source: InstallSource::Terminal,
+                },
+            )])
         );
     }
 
@@ -384,6 +416,29 @@ mod tests {
                     .cloned()
                     .collect();
                 prop_assert_eq!(parse_distro_list(&encode(&names, crlf, utf16, bom)), expected);
+            }
+
+            // 속성: 줄 순서대로 버전을 읽을 수 있는 첫 줄을 쓰고, 하나도 없으면 첫 줄을 쓴다
+            #[test]
+            fn fr_agent_001_wsl_probe_uses_first_readable_line_or_first_line(
+                readable in prop::collection::vec(any::<bool>(), 1..6),
+            ) {
+                let stdout: String = readable
+                    .iter()
+                    .enumerate()
+                    .map(|(index, readable)| {
+                        let version = if *readable { "0.146.0" } else { "" };
+                        format!("{MARKER}\tcodex\t/bin{index}/codex\t{version}\n")
+                    })
+                    .collect();
+                let index = readable.iter().position(|readable| *readable).unwrap_or(0);
+
+                let found = parse_probe_output(&stdout, MARKER);
+
+                prop_assert_eq!(
+                    found.get(&AgentKind::Codex).map(|found| found.path.clone()),
+                    Some(format!("/bin{index}/codex"))
+                );
             }
 
             #[test]

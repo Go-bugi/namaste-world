@@ -460,14 +460,27 @@ body {
   color: var(--text-3);
 }
 
-/* ---------------------------------------------------------------- 로그인 안내 */
+/* ---------------------------------------------------------------- 설치, 로그인 안내 */
 
-.onboarding-login-guide {
+.onboarding-guide {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-top: 16px;
   color: var(--text-2);
+}
+
+.onboarding-guide-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.onboarding-guide-item h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .onboarding-command {

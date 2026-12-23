@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { agentLabel } from '@renderer/shared/lib/agentLabels';
 import type { AgentChoice } from './domain/selection';
 import { canRecheck, loginGuide, loginStatusLabel, type LoginState } from './domain/login';
+import CommandRow from './CommandRow';
 import StepSection from './StepSection';
 import { loginTone } from './domain/tone';
 
@@ -10,20 +11,13 @@ type Props = {
   readonly onRecheck: () => void;
 };
 
-/** 로그인 확인 단계. 고른 에이전트의 로그인 상태를 보여 주고, 로그인 안 됨이면 터미널에서 실행할 명령과 복사 버튼을 보여 준다. */
+/** 로그인 확인 단계. 고른 에이전트의 로그인 상태를 보여 주고, 로그인 안 됨이면 터미널에서 실행할 명령을 보여 준다. */
 function LoginStep({ choice, state, onRecheck }: Props): React.JSX.Element {
-  const [copied, setCopied] = useState<string>();
   const status = state.kind === 'checked' && state.key === choice.key ? state.status : undefined;
   const guide =
-    status === undefined ? undefined : loginGuide(choice.agent, choice.environment, status);
-
-  const copy = (command: string): void => {
-    // 클릭 핸들러 안에서 불러야 웹뷰가 클립보드 쓰기를 허용한다. 거부되면 명령 글자를 직접 선택해 복사한다
-    void navigator.clipboard.writeText(command).then(
-      () => setCopied(command),
-      () => setCopied(undefined),
-    );
-  };
+    status === undefined
+      ? undefined
+      : loginGuide(choice.agent, choice.environment, status, choice.source);
 
   return (
     <StepSection
@@ -50,18 +44,19 @@ function LoginStep({ choice, state, onRecheck }: Props): React.JSX.Element {
         </li>
       </ul>
       {guide && (
-        <div className="onboarding-login-guide">
+        <div className="onboarding-guide">
+          {guide.install && (
+            <>
+              <p>
+                터미널에서 쓸 {agentLabel(choice.agent)}가 필요합니다. 먼저 아래 명령으로 설치해
+                주세요.
+              </p>
+              <CommandRow key={guide.install.command} command={guide.install.command} />
+            </>
+          )}
           <p>{guide.where}에서 아래 명령을 실행해 로그인한 뒤 다시 확인을 눌러 주세요.</p>
-          <div className="onboarding-command">
-            <code>{guide.command}</code>
-            <button
-              type="button"
-              className="onboarding-text-button"
-              onClick={() => copy(guide.command)}
-            >
-              {copied === guide.command ? '복사함' : '복사'}
-            </button>
-          </div>
+          <CommandRow key={guide.command} command={guide.command} />
+          {guide.install && <p>{guide.install.retryNote}</p>}
         </div>
       )}
     </StepSection>
