@@ -42,6 +42,8 @@ const point = fc.record({
   x: fc.double({ min: -5, max: 5, noNaN: true }),
   z: fc.double({ min: -5, max: 5, noNaN: true }),
 });
+/** -180°~180°를 1° 단위로 고르게 만든 라디안 각도 */
+const degrees = fc.integer({ min: -180, max: 180 }).map((deg) => (deg * Math.PI) / 180);
 
 describe('clampToBounds', () => {
   it('범위 안의 점은 그대로 둔다', () => {
@@ -175,14 +177,21 @@ describe('stepWander', () => {
     expect(state.position.z).toBeLessThan(0);
   });
 
+  // fc.double은 0에 아주 가까운 값을 많이 만들어 대부분 움직이지 않는다. 각도, 거리, 시간은 정수로 고르게 만든다
   test.prop([
     point,
-    point,
-    fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
-    fc.double({ min: 0, max: 2, noNaN: true }),
+    degrees,
+    degrees,
+    fc.integer({ min: 1, max: 1000 }).map((n) => n / 100),
+    fc.integer({ min: 1, max: 2000 }).map((ms) => ms / 1000),
   ])(
     '몸이 보는 방향에서 turnInPlaceAngle보다 벗어난 쪽으로는 움직이지 않는다',
-    (position, target, heading, dt) => {
+    (position, heading, offset, targetDistance, dt) => {
+      const toward = heading + offset;
+      const target: Point = {
+        x: position.x + Math.sin(toward) * targetDistance,
+        z: position.z + Math.cos(toward) * targetDistance,
+      };
       const state: WanderState = { mode: 'walking', position, heading, target };
       const next = stepWander(state, dt, CONFIG, Math.random);
       fc.pre(distance(next.position, position) > 1e-9);
